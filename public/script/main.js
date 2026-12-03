@@ -3421,28 +3421,31 @@ let previewReplayTimers = [];
 function replayPreview(){
   const overlay = document.getElementById('pvEnvelopeOverlay');
   const bouquetWrap = document.getElementById('pvBouquetWrap');
+  const band = document.getElementById('pvBand');
   const to = document.getElementById('pvTo');
   const text = document.getElementById('pvText');
   const from = document.getElementById('pvFrom');
   const stage = document.getElementById('previewStage');
-  if(!overlay || !bouquetWrap) return;
+  if(!overlay || !bouquetWrap || !band) return;
 
   // Повторный клик посреди уже идущей анимации отменяет предыдущую очередь
   // таймеров, а не накладывает два "открытия" друг на друга.
   previewReplayTimers.forEach(clearTimeout);
   previewReplayTimers = [];
 
-  [bouquetWrap, to, text, from].forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
+  // Пилюля повода гаснет вместе с остальным: у получателя до открытия виден только конверт.
+  [band, bouquetWrap, to, text, from].forEach(el => { el.style.transition = 'none'; el.style.opacity = '0'; });
   bouquetWrap.style.transform = 'scale(.85)';
   overlay.classList.add('show');
 
   previewReplayTimers.push(setTimeout(() => {
     overlay.classList.remove('show');
-    [bouquetWrap, to, text, from].forEach(el => { el.style.transition = ''; });
+    [band, bouquetWrap, to, text, from].forEach(el => { el.style.transition = ''; });
     // форсируем reflow между снятием transition:none и заданием новой цели —
     // иначе браузер схлопывает оба изменения в один кадр и переход не играет
     // (тот же приём, что и в expandPanelBody/collapsePanelBody)
     void bouquetWrap.offsetWidth;
+    band.style.opacity = '1';
     bouquetWrap.style.opacity = '1';
     bouquetWrap.style.transform = 'scale(1)';
     const occ = occasionById(state.occasion);

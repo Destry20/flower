@@ -1322,6 +1322,7 @@ input[type=date], input[type=time]{
    больше не получает "бесплатно" — делаем её самостоятельной пилюлей,
    тем же приёмом, что и у .view-occasion-band в итоговой открытке. */
 .preview-occasion-band{
+  transition:opacity .5s ease;
   display:inline-block; padding:6px 18px; border-radius:999px;
   font-family:'Fraunces',serif; font-style:italic;
   font-size:13px; text-align:center; color:var(--paper);
@@ -1352,9 +1353,13 @@ input[type=date], input[type=time]{
 /* Конверт поверх карточки во время replayPreview — обычно скрыт (display:none),
    .preview-card{overflow:hidden} на всякий случай подрежет его точно по
    скруглённым углам карточки, даже если .show выставили без задержки. */
+/* Без фона: у карточки в превью давно нет своей «бумаги» (сцена фона видна сквозь неё), и
+   сплошная плашка var(--paper) на время анимации вылезала светлым квадратом поверх сцены.
+   Содержимое карточки на это время прячет сам replayPreview (opacity:0), как у получателя
+   до открытия — виден только конверт на сцене. */
 .preview-envelope-overlay{
   position:absolute; inset:0; display:none; align-items:center; justify-content:center;
-  background:var(--paper); z-index:2; padding:16px;
+  z-index:2; padding:16px;
 }
 .preview-envelope-overlay.show{display:flex;}
 
