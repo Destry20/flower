@@ -1912,6 +1912,20 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
           mask-image:linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(180deg, transparent, #000 4%, #000 94%, transparent);
           mask-composite:intersect;
 }
+.preview-hero .bg-scene--cream{ -webkit-mask-image:none; mask-image:none; }
+/* В превью под рамкой лежит подпись «Живой предпросмотр…» (её нет у получателя) — рамку
+   поднимаем над ней, иначе линии проходят между строками подписи. */
+.preview-hero .bg-scene-frame{ bottom:36px; }
+/* «Кремовый» — тонкая рамка-«почтовая бумага»: двойная линия и ромбики по углам. Фон
+   стандартный (у большинства открыток), так что всё приглушено. Углы строго прямые
+   (радиус 2px): ромбики сидят точно на углах линии. */
+.bg-scene-frame{ position:absolute; inset:12px; border:1px solid rgba(150,112,58,.26); border-radius:2px; }
+.bg-scene-frame::before{ content:''; position:absolute; inset:4px; border:1px solid rgba(150,112,58,.13); border-radius:1px; }
+.bg-scene-frame i{ position:absolute; width:5px; height:5px; background:rgba(150,112,58,.38); transform:rotate(45deg); }
+.bg-scene-frame i:nth-child(1){ top:-3px; left:-3px; }
+.bg-scene-frame i:nth-child(2){ top:-3px; right:-3px; }
+.bg-scene-frame i:nth-child(3){ bottom:-3px; left:-3px; }
+.bg-scene-frame i:nth-child(4){ bottom:-3px; right:-3px; }
 /* Мерцание звёзд «Ночи» (класс и --tw/--twd ставит twinkle() в main.js). */
 .bg-twinkle{ animation:bg-twinkle var(--tw,4s) ease-in-out var(--twd,0s) infinite; }
 @keyframes bg-twinkle{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
