@@ -1892,21 +1892,44 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
    снежинки по верхней кромке экрана выглядели бы просто мусором. */
 @media (prefers-reduced-motion:reduce){ .snowfall{ display:none; } }
 
-/* Фон «Новый год» (сцена — bgSceneSvg('newyear') в main.js).
-   НЕ часть сезонного блока html.ny выше: фон остаётся в списке и после
-   праздников (id хранится в уже отправленных ссылках), так что эти правила —
-   постоянные, при уборке новогоднего оформления их не удалять.
-   · ::before — холодное свечение за центром сцены (за конвертом/букетом):
-     без него фон — плоский градиент; с ним у сцены появляется глубина.
-   · у ОТКРЫТОЙ открытки (.is-open ставит openCard) снежинки приглушаем —
-     иначе на телефоне они ложатся на строки пожелания. Только снежинки
-     (.nyflake): золотые звёзды, боке и ёлки остаются как есть — раньше
-     приглушались все точки сцены подряд, и звёзды из золотых становились
-     грязно-серыми. */
-.view-stage .bg-scene--newyear::before{
+/* ====================== СЦЕНЫ ФОНОВ («Новый год», «Ночь», «Зима») ======================
+   Сами сцены рисует bgSceneSvg() в main.js; здесь — то, что удобнее CSS:
+   свечения (::before у слоя сцены — под всем остальным в нём), мерцание звёзд и
+   приглушение снежинок у открытой открытки.
+   НЕ часть сезонного блока html.ny выше: фоны остаются в списке и после праздников
+   (id хранится в уже отправленных ссылках), так что эти правила — постоянные,
+   при уборке новогоднего оформления их не удалять.
+   Сцена с ::before встречается и в превью конструктора (.preview-hero), и на
+   карточках-примерах, поэтому правила не привязаны к .view-stage. */
+/* «Новый год» — холодное свечение за центром: без него фон — плоский градиент. */
+.bg-scene--newyear::before{
   content:''; position:absolute; left:50%; top:42%; width:130%; aspect-ratio:1 / .8;
   transform:translate(-50%,-50%);
   background:radial-gradient(ellipse at center, rgba(125,178,240,.26), rgba(125,178,240,.08) 45%, transparent 68%);
 }
-.view-stage .bg-scene--newyear .nyflake{ transition:opacity .8s ease; }
-.view-stage.is-open .bg-scene--newyear .nyflake{ opacity:.55; }
+/* «Ночь» — лиловое свечение у горизонта (за горами) и слабое сияние в центре неба. */
+.bg-scene--night::before{
+  content:''; position:absolute; inset:0;
+  background:
+    radial-gradient(ellipse 90% 30% at 50% 100%, rgba(150,125,215,.34), transparent 72%),
+    radial-gradient(ellipse 60% 40% at 50% 38%, rgba(120,110,200,.14), transparent 70%);
+}
+/* «Зима» — «морозное окно» по верхним углам и тёплый рассвет у горизонта: холодная
+   палитра без единого тёплого пятна читалась бы мёртвой. */
+.bg-scene--snow::before{
+  content:''; position:absolute; inset:0;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 34%),
+    radial-gradient(circle at 100% 0%, rgba(255,255,255,.85), rgba(255,255,255,0) 30%),
+    radial-gradient(ellipse 80% 26% at 50% 100%, rgba(255,214,170,.38), rgba(255,214,170,0) 70%);
+}
+/* Мерцание звёзд «Ночи» (класс и --tw/--twd ставит twinkle() в main.js). */
+.bg-twinkle{ animation:bg-twinkle var(--tw,4s) ease-in-out var(--twd,0s) infinite; }
+@keyframes bg-twinkle{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+@media (prefers-reduced-motion:reduce){ .bg-twinkle{ animation:none; } }
+/* У ОТКРЫТОЙ открытки (.is-open ставит openCard) снежинки сцены приглушаем — иначе
+   на телефоне они ложатся на строки пожелания. Только снежинки (.scene-flake):
+   звёзды, боке и ёлки остаются как есть — когда приглушались все точки сцены
+   подряд, золотые звёзды становились грязно-серыми. */
+.bg-scene .scene-flake{ transition:opacity .8s ease; }
+.view-stage.is-open .bg-scene .scene-flake{ opacity:.55; }

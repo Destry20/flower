@@ -638,7 +638,7 @@ const BACKGROUNDS = [
   {id:'blush', label:{ru:'Румяна',en:'Blush'}, css:'linear-gradient(180deg,#F6DDE2,#FBEFE9)'},
   {id:'sage', label:{ru:'Шалфей',en:'Sage'}, css:'linear-gradient(180deg,#DCE6D6,#F2F5EE)'},
   {id:'night', label:{ru:'Ночь',en:'Night'}, css:'linear-gradient(180deg,#1B2038,#3A3159)', dark:true},
-  {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'linear-gradient(180deg,#E4EDF2,#F7FAFB)'},
+  {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'linear-gradient(180deg,#d3e2ef,#f4f8fb)'},
   // Новогодний фон — постоянный пункт списка, а не только на время сезона: ссылка
   // на открытку хранит id фона, и если убрать его после праздников, уже
   // отправленные открытки молча откатились бы на первый фон (см.
@@ -2748,23 +2748,128 @@ function bgSceneSvg(bgId){
     return `<defs>${s.defs}</defs><ellipse cx="5" cy="5" rx="4.4" ry="2.8" fill="${s.fill}" opacity="${o}" transform="rotate(-35 5 5)"/>`;
   };
 
+  // --- Общие «кирпичики» сложных сцен («Новый год», «Ночь», «Зима») ---
+  // Снежинка в квадрате 10×10 той же формы, что в новогодней шапке сайта (три
+  // штриха + «ёлочки» на концах лучей). v: 1 — как в шапке; 2 — со второй
+  // «ёлочкой» ближе к центру; 3 — шестиугольник в середине и бусины на кончиках.
+  // Под основным рисунком — потолще и размытая копия (glowColor/glowOp): на тёмной
+  // сцене это свечение, на светлой — морозная белая кайма вокруг синих штрихов.
+  const R6 = 4.5;
+  const flake6 = (o, rot, v, color, glowColor, glowOp) => {
+    let d = '';
+    for(const a of [0,60,120]) d += `<path d="M5 ${5-R6}V${5+R6}" transform="rotate(${a} 5 5)"/>`;
+    for(let i=0;i<6;i++){
+      d += `<path d="M3.75 ${(5-R6*0.74).toFixed(2)}L5 ${(5-R6*0.5).toFixed(2)}L6.25 ${(5-R6*0.74).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
+      if(v===2) d += `<path d="M4.15 ${(5-R6*0.42).toFixed(2)}L5 ${(5-R6*0.26).toFixed(2)}L5.85 ${(5-R6*0.42).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
+    }
+    let extra = '';
+    if(v===3){
+      extra = `<path d="M5 3.6L6.2 4.3V5.7L5 6.4L3.8 5.7V4.3Z"/>`;
+      for(let i=0;i<6;i++) extra += `<circle cx="5" cy="${(5-R6-0.1).toFixed(2)}" r=".38" fill="${color}" stroke="none" transform="rotate(${i*60} 5 5)"/>`;
+    }
+    const body = d + extra;
+    return `<g transform="rotate(${rot} 5 5)" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${o}">
+        <g stroke="${glowColor}" stroke-width="1.5" opacity="${glowOp}" style="filter:blur(.45px)">${body}</g>
+        <g stroke="${color}" stroke-width=".55">${body}</g>
+      </g>`;
+  };
+  // scene-flake — крючок для CSS: у открытой открытки такие снежинки приглушаются
+  // (чтобы не ложиться на строки пожелания), а звёзды, боке и ёлки остаются как есть.
+  const fl = (x,y,size,o,rot,v,color,glowColor,glowOp) =>
+    dot(x,y,size,flake6(o,rot,v,color,glowColor,glowOp)).replace('class="bg-scene-dot"', 'class="bg-scene-dot scene-flake"');
+  const bokeh = (c,o,r) => `<circle cx="5" cy="5" r="${r}" fill="${c}" opacity="${o}" style="filter:blur(1.1px)"/>`;
+  // Ёлка — три яруса и ствол в квадрате 10×10 (низ квадрата = земля), снежная
+  // шапочка на макушке (cap).
+  const fir = (shade, cap) => `<path d="M5 .4L7.4 3.4H6.2L8.2 6.2H6.8L8.9 9.2H1.1L3.2 6.2H1.8L3.8 3.4H2.6Z" fill="${shade}"/><rect x="4.5" y="9.1" width="1" height=".9" fill="${shade}"/><path d="M5 .4L6.3 2.1L5 1.6L3.7 2.1Z" fill="${cap || '#fff'}" opacity=".75"/>`;
+  // Мерцание звезды: класс bg-twinkle + индивидуальные период и сдвиг (CSS-переменные),
+  // чтобы не мигали хором. Под prefers-reduced-motion мерцание выключено (main.css).
+  const twinkle = (html, dur, delay) => html.replace('class="bg-scene-dot" style="', `class="bg-scene-dot bg-twinkle" style="--tw:${dur}s;--twd:${delay}s;`);
+
   if(bgId==='night'){
-    const moonBody = rid();
-    return `<div class="bg-scene" aria-hidden="true">
+    // Богаче, чем «луна и пять звёзд» — слои, как у настоящей ночной открытки
+    // (сзади вперёд): горизонтное свечение (CSS, .bg-scene--night::before) →
+    // звёздная пыль → крупные мерцающие искры → луна с широким ореолом →
+    // падающая звезда → горы в два слоя. Серп вырезан маской (а не кругом цвета
+    // фона, как раньше): с широким ореолом закрашенный «откус» был бы виден
+    // тёмным диском на светлом свечении.
+    const moonBody = rid(), halo = rid(), cut = rid(), far = rid(), near = rid(), streak = rid();
+    const S = '#F3EEE3', LAV = '#C9D2FF';
+    // Звёздная пыль — детерминированно (простой генератор с фиксированным зерном):
+    // рисунок одинаков при каждой отрисовке, а не «прыгает» при перерисовке.
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let dust = '';
+    for(let i=0;i<38;i++){
+      const x = (2 + rnd()*96).toFixed(1), y = (2 + rnd()*68).toFixed(1), sz = (0.9 + rnd()*0.9).toFixed(2), o = (0.22 + rnd()*0.55).toFixed(2);
+      dust += dot(x, y, sz, `<circle cx="5" cy="5" r="2.6" fill="${rnd() > .8 ? LAV : S}" opacity="${o}"/>`);
+    }
+    const sparkles =
+      twinkle(dot(18,14,4.2,star(S,'.95',true)), 3.6, -1.1) + twinkle(dot(7,38,3,star(LAV,'.75',true)), 4.4, -2.6) +
+      twinkle(dot(36,7,2.8,star(S,'.8',true)), 3.1, -0.4) + twinkle(dot(61,21,3.4,star(S,'.85',true)), 5, -3.2) +
+      dot(93,47,3.2,star(LAV,'.7',true)) + dot(47,31,2.2,star(S,'.5',false)) + twinkle(dot(26,57,2.6,star(LAV,'.6',true)), 3.8, -1.9);
+    // Горы: форма намеренно пологая — слой растягивается на всю ширину сцены
+    // (preserveAspectRatio="none"), и крутые пики на узком телефоне стали бы шипами.
+    const mountains = strip(
+      `<linearGradient id="${far}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5B518F"/><stop offset="100%" stop-color="#2C2A54"/></linearGradient><linearGradient id="${near}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1F2142"/><stop offset="100%" stop-color="#14162E"/></linearGradient>`,
+      `<path d="M0,30 L0,22 L22,16 L40,20 L62,12 L86,19 L112,14 L136,21 L162,13 L190,20 L218,12 L246,19 L272,15 L300,20 L300,30 Z" fill="url(#${far})" opacity=".92"/><path d="M0,30 L0,26 L30,22 L56,25 L92,20 L122,25 L152,23 L186,26 L224,21 L258,25 L300,22 L300,30 Z" fill="url(#${near})"/>`
+    );
+    return `<div class="bg-scene bg-scene--night" aria-hidden="true">
+    ${dust}
     <svg class="bg-scene-moon" viewBox="0 0 20 20" style="overflow:visible" aria-hidden="true">
-      <defs><radialGradient id="${moonBody}" cx="32%" cy="28%" r="75%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#F3EEE3"/><stop offset="100%" stop-color="#DACFBB"/></radialGradient></defs>
-      <circle cx="10" cy="10" r="9" fill="#F3EEE3" opacity=".28" style="filter:blur(2px)"/>
-      <circle cx="10" cy="10" r="8" fill="url(#${moonBody})"/>
-      <circle cx="13" cy="8" r="8" fill="#232A46"/>
+      <defs>
+        <radialGradient id="${halo}" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${LAV}" stop-opacity=".34"/><stop offset="20%" stop-color="${LAV}" stop-opacity=".24"/><stop offset="40%" stop-color="${LAV}" stop-opacity=".135"/><stop offset="60%" stop-color="${LAV}" stop-opacity=".06"/><stop offset="80%" stop-color="${LAV}" stop-opacity=".02"/><stop offset="100%" stop-color="${LAV}" stop-opacity="0"/></radialGradient>
+        <radialGradient id="${moonBody}" cx="32%" cy="28%" r="75%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="${S}"/><stop offset="100%" stop-color="#DACFBB"/></radialGradient>
+        <mask id="${cut}" maskUnits="userSpaceOnUse" x="-5" y="-5" width="30" height="30"><rect x="-5" y="-5" width="30" height="30" fill="#fff"/><circle cx="13" cy="8" r="8" fill="#000"/></mask>
+      </defs>
+      <circle cx="10" cy="10" r="28" fill="url(#${halo})"/>
+      <circle cx="10" cy="10" r="9" fill="${S}" opacity=".12" style="filter:blur(2px)"/>
+      <g mask="url(#${cut})">
+        <circle cx="10" cy="10" r="8" fill="url(#${moonBody})"/>
+        <circle cx="5.3" cy="12" r=".9" fill="#B9AE98" opacity=".35"/><circle cx="7.6" cy="15.3" r=".6" fill="#B9AE98" opacity=".3"/><circle cx="4.7" cy="8.7" r=".5" fill="#B9AE98" opacity=".3"/>
+      </g>
     </svg>
-    ${dot(12,16,5,star('#F3EEE3','.9',true))}${dot(32,28,3.5,star('#F3EEE3','.5',false))}${dot(62,11,4,star('#F3EEE3','.8',true))}${dot(20,44,3,star('#F3EEE3','.45',false))}${dot(46,36,3.5,star('#F3EEE3','.6',false))}
+    ${sparkles}
+    <svg viewBox="0 0 40 4" style="position:absolute;left:22%;top:21%;width:17%;transform:rotate(-22deg);overflow:visible" aria-hidden="true">
+      <defs><linearGradient id="${streak}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient></defs>
+      <rect x="0" y="1.4" width="39" height=".9" rx=".45" fill="url(#${streak})"/><circle cx="39.4" cy="1.85" r="1.2" fill="#fff" style="filter:blur(.35px)"/>
+    </svg>
+    ${mountains}
   </div>`;
   }
   if(bgId==='snow'){
-    const g = rid();
-    return `<div class="bg-scene" aria-hidden="true">
-    ${strip(stripFade(g,'#FFFFFF',.85), `<path d="M0,24 Q75,10 150,22 Q225,32 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`)}
-    ${dot(14,15,5.5,flake('#FFFFFF','.85',12))}${dot(80,9,4,flake('#FFFFFF','.55',-20))}${dot(46,26,4.5,flake('#FFFFFF','.75',35))}${dot(62,40,3.5,flake('#FFFFFF','.5',-8))}${dot(26,44,4,flake('#FFFFFF','.6',18))}${dot(90,32,3.5,flake('#FFFFFF','.45',-30))}${dot(6,32,3,flake('#FFFFFF','.4',24))}
+    // «Зима» — светлая сцена. Раньше: белые снежинки на почти белом (еле видны)
+    // и один сугроб. Теперь (сзади вперёд): мягкие облака → морозные углы и тёплый
+    // рассвет у горизонта (CSS, .bg-scene--snow::before) → синие снежинки с
+    // белой каймой (на светлом фоне белые не читаются) → холмы, снежные ёлки и
+    // искры на снегу.
+    const g = rid(), hb = rid(), cf = rid(), cblur = rid();
+    const FR = '#6E88B6';
+    const fS = (x,y,size,o,rot,v) => fl(x,y,size,o,rot,v,FR,'#FFFFFF',.95);
+    // Облако — ОДИН силуэт (плоское основание + три шапки), а не стопка эллипсов
+    // с собственным градиентом у каждого: раньше у каждого эллипса был виден свой
+    // край, и облако читалось связкой шаров. Градиент общий (userSpaceOnUse), так
+    // что вся группа красится как одна фигура, а лёгкое размытие убирает жёсткий
+    // контур.
+    const cloud = (x,y,s,o) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o}" filter="url(#${cblur})"><g fill="url(#${cf})"><rect x="-15" y="-1" width="30" height="7" rx="3.5"/><circle cx="-7" cy="-1" r="5.5"/><circle cx="2" cy="-4" r="8"/><circle cx="11" cy="0" r="5"/></g></g>`;
+    const clouds = `<svg class="bg-scene-clouds" viewBox="0 0 100 60" aria-hidden="true">
+      <defs>
+        <linearGradient id="${cf}" gradientUnits="userSpaceOnUse" x1="0" y1="-12" x2="0" y2="6"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".45" stop-color="#F4F8FC"/><stop offset="1" stop-color="#D3E1EF"/></linearGradient>
+        <filter id="${cblur}" x="-25%" y="-40%" width="150%" height="190%"><feGaussianBlur stdDeviation=".7"/></filter>
+      </defs>
+      ${cloud(80,14,1,.55)}${cloud(22,25,1.3,.8)}${cloud(52,7,.6,.4)}
+    </svg>`;
+    const hills = strip(
+      `<linearGradient id="${hb}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#B4CCE3" stop-opacity="0"/><stop offset="100%" stop-color="#B4CCE3" stop-opacity=".85"/></linearGradient><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset="100%" stop-color="#E3EEF7" stop-opacity="1"/></linearGradient>`,
+      `<path d="M0,15 Q50,5 110,13 Q180,22 240,9 Q275,5 300,11 L300,30 L0,30 Z" fill="url(#${hb})"/><path d="M0,24 Q75,10 150,22 Q225,32 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`
+    );
+    return `<div class="bg-scene bg-scene--snow" aria-hidden="true">
+    ${clouds}
+    ${hills}
+    ${dot(9,91,7,fir('#8ea8c6','#fff'))}${dot(16,94,4.8,fir('#9fb6cf','#fff'))}${dot(86,92,7.5,fir('#8ea8c6','#fff'))}${dot(93,95,5,fir('#9fb6cf','#fff'))}${dot(32,96,3.8,fir('#a9bdd3','#fff'))}${dot(68,96,4.2,fir('#a9bdd3','#fff'))}
+    ${dot(24,97,2,star('#9db6d9','.9',false))}${dot(52,95,1.8,star('#9db6d9','.8',false))}${dot(78,97,2.2,star('#9db6d9','.9',false))}${dot(42,98,1.6,star('#9db6d9','.7',false))}
+    ${fS(7,9,7.5,.95,12,3)}${fS(90,13,7,.9,-8,2)}${fS(93,58,7.5,.9,20,1)}${fS(5,56,6.5,.85,-14,2)}${fS(82,84,6.2,.8,6,3)}
+    ${fS(24,6,4.6,.8,-20,1)}${fS(43,12,4,.7,25,2)}${fS(66,5,4.8,.8,10,3)}${fS(12,30,4.4,.75,18,1)}${fS(88,34,4.2,.75,-12,3)}${fS(18,72,4.6,.7,-6,2)}${fS(75,70,4,.7,14,1)}
+    ${fS(34,22,2.8,.5,0,1)}${fS(58,24,2.6,.45,30,2)}${fS(52,40,2.4,.4,-18,1)}${fS(30,52,2.6,.4,10,3)}${fS(70,50,2.4,.4,22,2)}${fS(46,66,2.6,.38,0,1)}${fS(60,80,2.6,.4,-24,2)}${fS(28,88,2.8,.45,8,1)}
   </div>`;
   }
   if(bgId==='newyear'){
@@ -2779,35 +2884,8 @@ function bgSceneSvg(bgId){
     // — по краям, в середине только мелкое и бледное.
     const g = rid(), back = rid();
     const W = '#FFFFFF', GOLD = '#F2D58A', ROSE = '#F4A3AE', ICE = '#9DC4F5';
-    const R = 4.5;
-    // v: 1 — как в шапке; 2 — с второй «ёлочкой» ближе к центру; 3 — шестиугольник
-    // в середине и бусины на кончиках. Копия потолще и размытая под основной —
-    // мягкое свечение, чтобы снежинка светилась, а не была чертежом.
-    const flake6 = (o, rot, v) => {
-      let d = '';
-      for(const a of [0,60,120]) d += `<path d="M5 ${5-R}V${5+R}" transform="rotate(${a} 5 5)"/>`;
-      for(let i=0;i<6;i++){
-        d += `<path d="M3.75 ${(5-R*0.74).toFixed(2)}L5 ${(5-R*0.5).toFixed(2)}L6.25 ${(5-R*0.74).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
-        if(v===2) d += `<path d="M4.15 ${(5-R*0.42).toFixed(2)}L5 ${(5-R*0.26).toFixed(2)}L5.85 ${(5-R*0.42).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
-      }
-      let extra = '';
-      if(v===3){
-        extra = `<path d="M5 3.6L6.2 4.3V5.7L5 6.4L3.8 5.7V4.3Z"/>`;
-        for(let i=0;i<6;i++) extra += `<circle cx="5" cy="${(5-R-0.1).toFixed(2)}" r=".38" fill="${W}" stroke="none" transform="rotate(${i*60} 5 5)"/>`;
-      }
-      const body = d + extra;
-      return `<g transform="rotate(${rot} 5 5)" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${o}">
-        <g stroke="${W}" stroke-width="1.5" opacity=".28" style="filter:blur(.45px)">${body}</g>
-        <g stroke="${W}" stroke-width=".55">${body}</g>
-      </g>`;
-    };
-    // nyflake — крючок для CSS: у открытой открытки снежинки приглушаются (чтобы
-    // не ложиться на строки пожелания), а звёзды и боке остаются как есть.
-    const fl = (x,y,size,o,rot,v) => dot(x,y,size,flake6(o,rot,v)).replace('class="bg-scene-dot"', 'class="bg-scene-dot nyflake"');
-    const bokeh = (c,o,r) => `<circle cx="5" cy="5" r="${r}" fill="${c}" opacity="${o}" style="filter:blur(1.1px)"/>`;
-    // Ёлка — три яруса и ствол в квадрате 10×10 (низ квадрата = земля), снежная
-    // шапочка на макушке.
-    const fir = (shade) => `<path d="M5 .4L7.4 3.4H6.2L8.2 6.2H6.8L8.9 9.2H1.1L3.2 6.2H1.8L3.8 3.4H2.6Z" fill="${shade}"/><rect x="4.5" y="9.1" width="1" height=".9" fill="${shade}"/><path d="M5 .4L6.3 2.1L5 1.6L3.7 2.1Z" fill="#fff" opacity=".75"/>`;
+    // Снежинки сцены — общие flake6/fl (см. выше): белые, со свечением.
+    const fN = (x,y,size,o,rot,v) => fl(x,y,size,o,rot,v,W,W,.28);
     const hills = strip(
       stripFade(g,'#8FB0DA',.30) + `<linearGradient id="${back}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0D2440" stop-opacity="0"/><stop offset="100%" stop-color="#0D2440" stop-opacity=".62"/></linearGradient>`,
       `<path d="M0,16 Q50,6 110,14 Q180,22 240,10 Q275,6 300,12 L300,30 L0,30 Z" fill="url(#${back})"/><path d="M0,24 Q75,10 150,22 Q225,32 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`
@@ -2818,9 +2896,9 @@ function bgSceneSvg(bgId){
     ${dot(6,80,10,bokeh(GOLD,.22,4.2))}${dot(16,92,7,bokeh(ROSE,.2,4))}${dot(92,78,11,bokeh(GOLD,.2,4.2))}${dot(84,92,8,bokeh(ROSE,.18,4))}${dot(4,40,8,bokeh(ICE,.2,4))}${dot(95,44,9,bokeh(GOLD,.16,4))}${dot(30,4,8,bokeh(ICE,.14,4))}${dot(72,3,9,bokeh(ROSE,.12,4))}
     ${hills}
     ${dot(9,91,7,fir('#0b2038'))}${dot(16,94,4.8,fir('#0e2a46'))}${dot(86,92,7.5,fir('#0b2038'))}${dot(93,95,5,fir('#0e2a46'))}${dot(32,96,3.8,fir('#12304f'))}${dot(68,96,4.2,fir('#12304f'))}
-    ${fl(7,9,7.5,.95,12,3)}${fl(90,13,7,.9,-8,2)}${fl(93,58,7.5,.9,20,1)}${fl(5,56,6.5,.85,-14,2)}${fl(82,84,6.2,.8,6,3)}
-    ${fl(24,6,4.6,.8,-20,1)}${fl(43,12,4,.7,25,2)}${fl(66,5,4.8,.8,10,3)}${fl(12,30,4.4,.75,18,1)}${fl(88,34,4.2,.75,-12,3)}${fl(18,72,4.6,.7,-6,2)}${fl(75,70,4,.7,14,1)}
-    ${fl(34,22,2.8,.5,0,1)}${fl(58,24,2.6,.45,30,2)}${fl(52,40,2.4,.4,-18,1)}${fl(30,52,2.6,.4,10,3)}${fl(70,50,2.4,.4,22,2)}${fl(46,66,2.6,.38,0,1)}${fl(60,80,2.6,.4,-24,2)}${fl(28,88,2.8,.45,8,1)}
+    ${fN(7,9,7.5,.95,12,3)}${fN(90,13,7,.9,-8,2)}${fN(93,58,7.5,.9,20,1)}${fN(5,56,6.5,.85,-14,2)}${fN(82,84,6.2,.8,6,3)}
+    ${fN(24,6,4.6,.8,-20,1)}${fN(43,12,4,.7,25,2)}${fN(66,5,4.8,.8,10,3)}${fN(12,30,4.4,.75,18,1)}${fN(88,34,4.2,.75,-12,3)}${fN(18,72,4.6,.7,-6,2)}${fN(75,70,4,.7,14,1)}
+    ${fN(34,22,2.8,.5,0,1)}${fN(58,24,2.6,.45,30,2)}${fN(52,40,2.4,.4,-18,1)}${fN(30,52,2.6,.4,10,3)}${fN(70,50,2.4,.4,22,2)}${fN(46,66,2.6,.38,0,1)}${fN(60,80,2.6,.4,-24,2)}${fN(28,88,2.8,.45,8,1)}
     ${dot(20,20,4,star(GOLD,'.95',true))}${dot(80,26,3.2,star(GOLD,'.8',true))}${dot(50,3.5,2.6,star(GOLD,'.7',true))}
   </div>`;
   }
@@ -3997,7 +4075,11 @@ function envelopeTexture(uid){
   return `<defs>
     <filter id="grain${uid}" x="-10%" y="-10%" width="120%" height="120%">
       <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" result="n"/>
-      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.05 0" result="g"/>
+      <!-- feTurbulence заливает ВСЮ область фильтра (на 10% шире самого прямоугольника),
+           а не только фигуру — без обрезки по SourceGraphic вокруг конверта лежал слабый
+           серый прямоугольник (на светлых фонах — «Зима», «Румяна» — хорошо заметный). -->
+      <feComposite in="g" in2="SourceGraphic" operator="in"/>
     </filter>
     <linearGradient id="sheen${uid}" x1="0%" y1="0%" x2="70%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" stop-opacity=".32"/>
