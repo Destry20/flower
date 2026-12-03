@@ -89,6 +89,56 @@ function applyNewYearTheme(){
   document.documentElement.classList.toggle('ny', on);
 }
 applyNewYearTheme();
+
+// --- Карточка получателя в новогодний сезон (см. renderViewer) ---
+// Два штриха поверх того, что выбрал отправитель, ничего из его выбора не
+// подменяя: веточка остролиста на уголке конверта и короткое пожелание в
+// подвале. (Снегопад — НЕ отсюда: это отдельный выбор отправителя, см. snowfallHtml.) Всё — только когда включён режим
+// html.ny (см. выше), так что вне сезона и при ?ny=0 карточка прежняя.
+// Для траурных/утешающих поводов — НИЧЕГО из этого: остролист на открытке с
+// соболезнованием — именно то, чего на ней быть не должно.
+const NY_SOBER_OCCASIONS = ['sympathy', 'sorry'];
+function nyCardFestive(occasionId){
+  return document.documentElement.classList.contains('ny') && !NY_SOBER_OCCASIONS.includes(occasionId);
+}
+// [x (%), размер (px), период падения (с), сдвиг старта (с, отрицательный — чтобы
+// при открытии снег уже шёл, а не начинался с пустого неба), дрейф вбок (px),
+// прозрачность] — таблицей, а не Math.random(): картинка одинакова при каждой
+// отрисовке, не "прыгает" при перерисовке и проверяема глазами.
+const SNOWFALL = [
+  [4,14,17,-3,26,.85],  [10,9,21,-12,-18,.6],  [17,12,15,-7,22,.8],   [24,8,24,-1,-14,.55],
+  [31,16,19,-15,30,.9], [38,10,16,-9,-24,.65], [45,13,22,-4,18,.8],   [52,8,18,-17,-12,.55],
+  [59,15,14,-6,28,.9],  [66,10,23,-11,-20,.6], [73,12,17,-2,16,.8],   [80,9,20,-14,-26,.6],
+  [87,14,15,-8,24,.85], [93,8,22,-19,-10,.55], [97,11,18,-5,14,.7],   [14,7,26,-21,12,.5],
+  [56,7,25,-10,-16,.5], [78,6,27,-23,10,.5]
+];
+// box=false — на весь экран получателя (position:fixed), box=true — внутри превью
+// конструктора (position:absolute, высоту падения задаёт syncPreviewSnow).
+function snowfallHtml(box){
+  return `<div class="snowfall${box ? ' snowfall--box' : ''}" aria-hidden="true">${SNOWFALL.map(([x, s, d, delay, dx, o]) =>
+    `<i style="--x:${x}%;--s:${s}px;--d:${d}s;--delay:${delay}s;--dx:${dx}px;--o:${o}"></i>`).join('')}</div>`;
+}
+// Веточка остролиста (два листа + три ягоды) в системе координат конверта
+// (viewBox 0 0 180 130) — дорисовывается перед закрывающим </svg>, так что
+// исчезает вместе с самим конвертом при открытии. Сидит в правом нижнем углу
+// лицевой стороны: клапан и печать (центр) остаются открытыми.
+function nySprigMarkup(){
+  const leaf = `<path d="M0 0C7 -6.5 18 -6.5 27 0C18 6.5 7 6.5 0 0Z" fill="#3e6b4b" stroke="#2c5037" stroke-width=".7" stroke-linejoin="round"/><path d="M3 0H23" stroke="#86b88f" stroke-width=".9" stroke-linecap="round"/>`;
+  const berry = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="#c23b3b" stroke="#8f2626" stroke-width=".7"/><circle cx="${x - 1.2}" cy="${y - 1.3}" r="1.1" fill="#fff" opacity=".6"/>`;
+  return `<g transform="translate(157 113)">
+    <g transform="rotate(188)">${leaf}</g>
+    <g transform="rotate(248)">${leaf}</g>
+    ${berry(0.5, -0.5)}${berry(5.2, 3.2)}${berry(-3.8, 3.6)}
+  </g>`;
+}
+function nyDecorateEnvelope(svg){
+  return svg.replace(/<\/svg>\s*$/, nySprigMarkup() + '</svg>');
+}
+function nySnowflakeIcon(size){
+  const arms = [0, 60, 120].map(a => `<path d="M0 -8V8" transform="rotate(${a})"/>`).join('');
+  const ticks = [0, 60, 120, 180, 240, 300].map(a => `<path d="M-2.4 -6L0 -3.6L2.4 -6" transform="rotate(${a})"/>`).join('');
+  return `<svg width="${size}" height="${size}" viewBox="-9 -9 18 18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;">${arms}${ticks}</svg>`;
+}
 function tr(obj){
   if(obj == null) return '';
   if(typeof obj === 'string') return obj;
@@ -186,6 +236,9 @@ const EN_STRINGS = {
   'Мой сад': 'My garden',
   'Открытки, которые прислали вам — сохраняйте прямо со страницы просмотра, и они останутся здесь.': 'Cards people sent you — save one right from the viewing page and it stays here.',
   'Сохранить в свой сад': 'Save to my garden',
+  'Тёплых праздников!': 'Happy holidays!',
+  'Падающий снег': 'Falling snow',
+  'Мягкий снегопад на фоне открытки, когда её откроют': 'A soft snowfall behind the card when it is opened',
   'От': 'From',
   'Убрать из сада': 'Remove from garden',
   'Здесь появятся открытки, которые вам пришлют — откройте любую и нажмите «Сохранить в свой сад».': 'Cards people send you will show up here — open any one and tap "Save to my garden".',
@@ -586,6 +639,11 @@ const BACKGROUNDS = [
   {id:'sage', label:{ru:'Шалфей',en:'Sage'}, css:'linear-gradient(180deg,#DCE6D6,#F2F5EE)'},
   {id:'night', label:{ru:'Ночь',en:'Night'}, css:'linear-gradient(180deg,#1B2038,#3A3159)', dark:true},
   {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'linear-gradient(180deg,#E4EDF2,#F7FAFB)'},
+  // Новогодний фон — постоянный пункт списка, а не только на время сезона: ссылка
+  // на открытку хранит id фона, и если убрать его после праздников, уже
+  // отправленные открытки молча откатились бы на первый фон (см.
+  // sanitizeCardData). Тёмный (dark) — текст сцены светлый, как у "Ночи".
+  {id:'newyear', label:{ru:'Новый год',en:'New Year'}, css:'linear-gradient(180deg,#15304e,#2f5078)', dark:true},
   {id:'sakura', label:{ru:'Сакура',en:'Sakura'}, css:'linear-gradient(180deg,#F3DCEB,#FCF2F8)'},
   {id:'sunset', label:{ru:'Закат',en:'Sunset'}, css:'linear-gradient(180deg,#EDA47A,#F8D9B4)'}
 ];
@@ -613,7 +671,8 @@ const state = {
   revealTime: '10:00',
   envelope: 'classic',
   background: 'cream',
-  charm: false
+  charm: false,
+  snow: false // падающий снег на открытке получателя — отдельный выбор отправителя, от даты не зависит
 };
 // Дефолтный букет — 9 цветков трёх видов с разбросом по цвету (кремово-жёлтые
 // ромашки для контраста к розовым). Раньше было 5 одного тона — на первом
@@ -862,6 +921,7 @@ function sanitizeCardData(raw){
     to: typeof data.to === 'string' ? data.to.slice(0,30) : '',
     music: !!data.music,
     charm: !!data.charm,
+    snow: !!data.snow,
     melody: MELODIES.some(m=>m.id===data.melody) ? data.melody : MELODIES[0].id,
     reveal: data.reveal && !isNaN(new Date(data.reveal).getTime()) ? data.reveal : null
   };
@@ -2313,6 +2373,13 @@ function renderCreator(){
                 <input type="time" id="revealTime" value="${state.revealTime}">
               </div>
             </div>
+            ${snowAllowed(state.occasion) ? `<div class="toggle-line">
+              <div>
+                <div style="font-size:14px;" id="snowLabel">${t('Падающий снег')}</div>
+                <div style="font-size:12px;color:var(--ink-soft);">${t('Мягкий снегопад на фоне открытки, когда её откроют')}</div>
+              </div>
+              <div class="switch ${state.snow?'on':''}" id="snowSwitch" tabindex="0" role="switch" aria-checked="${state.snow}" aria-labelledby="snowLabel" onclick="toggleSnow()" onkeydown="activateOnKey(event)"><div class="dot"></div></div>
+            </div>` : ''}
           </div></div>
         </div>
 
@@ -2423,6 +2490,7 @@ function renderCreator(){
 
   renderPreviewBouquet();
   updatePreviewText();
+  syncPreviewSnow();
   fetchHeroCardCount();
   initScrollReveal();
 
@@ -2697,6 +2765,63 @@ function bgSceneSvg(bgId){
     return `<div class="bg-scene" aria-hidden="true">
     ${strip(stripFade(g,'#FFFFFF',.85), `<path d="M0,24 Q75,10 150,22 Q225,32 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`)}
     ${dot(14,15,5.5,flake('#FFFFFF','.85',12))}${dot(80,9,4,flake('#FFFFFF','.55',-20))}${dot(46,26,4.5,flake('#FFFFFF','.75',35))}${dot(62,40,3.5,flake('#FFFFFF','.5',-8))}${dot(26,44,4,flake('#FFFFFF','.6',18))}${dot(90,32,3.5,flake('#FFFFFF','.45',-30))}${dot(6,32,3,flake('#FFFFFF','.4',24))}
+  </div>`;
+  }
+  if(bgId==='newyear'){
+    // Богаче, чем просто "снежинки на градиенте" — слои, как у настоящей
+    // новогодней открытки (сзади вперёд): холодное свечение за центром (CSS,
+    // .bg-scene--newyear::before) → тёплые размытые огни-боке (гирлянда не в
+    // фокусе) → снежинки трёх узоров и трёх размеров → золотые звёзды → холмы,
+    // ёлки и сугроб внизу. Снежинки — той же формы, что в новогодней шапке
+    // сайта (три штриха + «ёлочки» на концах лучей): раньше тут были
+    // восьмилучевые «крестики» (flake() выше), рядом с шапкой это смотрелось
+    // грубо. Центр (где потом лежит текст) оставлен спокойным: крупное и яркое
+    // — по краям, в середине только мелкое и бледное.
+    const g = rid(), back = rid();
+    const W = '#FFFFFF', GOLD = '#F2D58A', ROSE = '#F4A3AE', ICE = '#9DC4F5';
+    const R = 4.5;
+    // v: 1 — как в шапке; 2 — с второй «ёлочкой» ближе к центру; 3 — шестиугольник
+    // в середине и бусины на кончиках. Копия потолще и размытая под основной —
+    // мягкое свечение, чтобы снежинка светилась, а не была чертежом.
+    const flake6 = (o, rot, v) => {
+      let d = '';
+      for(const a of [0,60,120]) d += `<path d="M5 ${5-R}V${5+R}" transform="rotate(${a} 5 5)"/>`;
+      for(let i=0;i<6;i++){
+        d += `<path d="M3.75 ${(5-R*0.74).toFixed(2)}L5 ${(5-R*0.5).toFixed(2)}L6.25 ${(5-R*0.74).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
+        if(v===2) d += `<path d="M4.15 ${(5-R*0.42).toFixed(2)}L5 ${(5-R*0.26).toFixed(2)}L5.85 ${(5-R*0.42).toFixed(2)}" transform="rotate(${i*60} 5 5)"/>`;
+      }
+      let extra = '';
+      if(v===3){
+        extra = `<path d="M5 3.6L6.2 4.3V5.7L5 6.4L3.8 5.7V4.3Z"/>`;
+        for(let i=0;i<6;i++) extra += `<circle cx="5" cy="${(5-R-0.1).toFixed(2)}" r=".38" fill="${W}" stroke="none" transform="rotate(${i*60} 5 5)"/>`;
+      }
+      const body = d + extra;
+      return `<g transform="rotate(${rot} 5 5)" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="${o}">
+        <g stroke="${W}" stroke-width="1.5" opacity=".28" style="filter:blur(.45px)">${body}</g>
+        <g stroke="${W}" stroke-width=".55">${body}</g>
+      </g>`;
+    };
+    // nyflake — крючок для CSS: у открытой открытки снежинки приглушаются (чтобы
+    // не ложиться на строки пожелания), а звёзды и боке остаются как есть.
+    const fl = (x,y,size,o,rot,v) => dot(x,y,size,flake6(o,rot,v)).replace('class="bg-scene-dot"', 'class="bg-scene-dot nyflake"');
+    const bokeh = (c,o,r) => `<circle cx="5" cy="5" r="${r}" fill="${c}" opacity="${o}" style="filter:blur(1.1px)"/>`;
+    // Ёлка — три яруса и ствол в квадрате 10×10 (низ квадрата = земля), снежная
+    // шапочка на макушке.
+    const fir = (shade) => `<path d="M5 .4L7.4 3.4H6.2L8.2 6.2H6.8L8.9 9.2H1.1L3.2 6.2H1.8L3.8 3.4H2.6Z" fill="${shade}"/><rect x="4.5" y="9.1" width="1" height=".9" fill="${shade}"/><path d="M5 .4L6.3 2.1L5 1.6L3.7 2.1Z" fill="#fff" opacity=".75"/>`;
+    const hills = strip(
+      stripFade(g,'#8FB0DA',.30) + `<linearGradient id="${back}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0D2440" stop-opacity="0"/><stop offset="100%" stop-color="#0D2440" stop-opacity=".62"/></linearGradient>`,
+      `<path d="M0,16 Q50,6 110,14 Q180,22 240,10 Q275,6 300,12 L300,30 L0,30 Z" fill="url(#${back})"/><path d="M0,24 Q75,10 150,22 Q225,32 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`
+    );
+    // bg-scene--newyear — ещё и крючок для CSS: свечение за центром (::before) и
+    // приглушение снежинок у открытой открытки (.view-stage.is-open, см. openCard).
+    return `<div class="bg-scene bg-scene--newyear" aria-hidden="true">
+    ${dot(6,80,10,bokeh(GOLD,.22,4.2))}${dot(16,92,7,bokeh(ROSE,.2,4))}${dot(92,78,11,bokeh(GOLD,.2,4.2))}${dot(84,92,8,bokeh(ROSE,.18,4))}${dot(4,40,8,bokeh(ICE,.2,4))}${dot(95,44,9,bokeh(GOLD,.16,4))}${dot(30,4,8,bokeh(ICE,.14,4))}${dot(72,3,9,bokeh(ROSE,.12,4))}
+    ${hills}
+    ${dot(9,91,7,fir('#0b2038'))}${dot(16,94,4.8,fir('#0e2a46'))}${dot(86,92,7.5,fir('#0b2038'))}${dot(93,95,5,fir('#0e2a46'))}${dot(32,96,3.8,fir('#12304f'))}${dot(68,96,4.2,fir('#12304f'))}
+    ${fl(7,9,7.5,.95,12,3)}${fl(90,13,7,.9,-8,2)}${fl(93,58,7.5,.9,20,1)}${fl(5,56,6.5,.85,-14,2)}${fl(82,84,6.2,.8,6,3)}
+    ${fl(24,6,4.6,.8,-20,1)}${fl(43,12,4,.7,25,2)}${fl(66,5,4.8,.8,10,3)}${fl(12,30,4.4,.75,18,1)}${fl(88,34,4.2,.75,-12,3)}${fl(18,72,4.6,.7,-6,2)}${fl(75,70,4,.7,14,1)}
+    ${fl(34,22,2.8,.5,0,1)}${fl(58,24,2.6,.45,30,2)}${fl(52,40,2.4,.4,-18,1)}${fl(30,52,2.6,.4,10,3)}${fl(70,50,2.4,.4,22,2)}${fl(46,66,2.6,.38,0,1)}${fl(60,80,2.6,.4,-24,2)}${fl(28,88,2.8,.45,8,1)}
+    ${dot(20,20,4,star(GOLD,'.95',true))}${dot(80,26,3.2,star(GOLD,'.8',true))}${dot(50,3.5,2.6,star(GOLD,'.7',true))}
   </div>`;
   }
   if(bgId==='sakura'){
@@ -2995,6 +3120,29 @@ function toggleCharm(){
   el.classList.toggle('on'); el.setAttribute('aria-checked', state.charm);
   renderPreviewBouquet(); // сама подвеска рисуется внутри букета — превью нужно перерисовать
 }
+// Падающий снег — свой выбор отправителя, а не сезонная авто-функция: включается
+// переключателем в «Дополнительно» и от даты не зависит. Для «Соболезнований»
+// переключателя нет вовсе (и на стороне получателя там снег не рисуется).
+function snowAllowed(occasionId){ return occasionId !== 'sympathy'; }
+function toggleSnow(){
+  state.snow = !state.snow;
+  const el = document.getElementById('snowSwitch');
+  el.classList.toggle('on'); el.setAttribute('aria-checked', state.snow);
+  syncPreviewSnow();
+}
+// Слой снега в превью — внутри .preview-hero, в конец (DOM позже слоя сцены
+// bgSceneSvg, оба z-index:-1, поэтому снег ложится над фоном, но под карточкой).
+// --fall (px) задаём из реальной высоты превью: у слоя-коробки нет vh-ориентира,
+// как у полноэкранного снега получателя.
+function syncPreviewSnow(){
+  const hero = document.querySelector('#previewStage .preview-hero');
+  if(!hero) return;
+  const old = hero.querySelector('.snowfall');
+  if(old) old.remove();
+  if(!(state.snow && snowAllowed(state.occasion))) return;
+  hero.insertAdjacentHTML('beforeend', snowfallHtml(true));
+  hero.querySelector('.snowfall').style.setProperty('--fall', (hero.clientHeight + 40) + 'px');
+}
 function setMelody(id){
   state.melody = id;
   document.querySelectorAll('#melodyChips .chip').forEach(c=>{c.classList.remove('active'); c.setAttribute('aria-pressed','false');});
@@ -3104,6 +3252,7 @@ async function saveAndShare(){
     occasion: state.occasion, vase: state.vase, ribbon: state.ribbon,
     flowers: state.flowers, message: state.message, messageFont: state.messageFont, from: state.from, to: state.to,
     music: state.music, melody: state.melody, charm: state.charm,
+    ...(snowAllowed(state.occasion) && state.snow ? { snow: true } : {}),
     envelope: state.envelope, background: state.background,
     reveal: state.revealEnabled ? (state.revealDate ? (state.revealDate+'T'+(state.revealTime||'00:00')) : null) : null,
     createdAt: Date.now()
@@ -3778,12 +3927,17 @@ function renderViewer(encodedData){
   }
 
   const bg = BACKGROUNDS.find(b=>b.id===data.background) || BACKGROUNDS[0];
+  // Новогодние штрихи (снегопад, остролист на конверте, пожелание) — см.
+  // nyCardFestive: только в сезон и не на траурных/утешающих открытках.
+  const festive = nyCardFestive(data.occasion);
+  const snow = data.snow && snowAllowed(data.occasion); // снег — выбор отправителя, см. toggleSnow
   document.getElementById('app').innerHTML = `
     <div class="view-stage ${bg.dark?'stage-dark':''}" style="background:${bg.css}">
       ${bgSceneSvg(bg.id)}
+      ${snow ? snowfallHtml(false) : ''}
       <div class="view-card">
         <button class="view-envelope" id="envelope" onclick="openCard(${data.music?'true':'false'}, '${data.occasion}', '${data.melody}')" aria-label="${t('Открыть открытку')}">
-          ${envelopeSvg(occ.color, data.envelope)}
+          ${festive ? nyDecorateEnvelope(envelopeSvg(occ.color, data.envelope)) : envelopeSvg(occ.color, data.envelope)}
           <div class="view-open-hint">${t('Нажмите, чтобы открыть')}</div>
         </button>
         <div class="view-content" id="viewContent">
@@ -3792,6 +3946,7 @@ function renderViewer(encodedData){
           <div class="view-msg" id="viewMsg" style="${messageFontStyleAttr(data.messageFont)}">${esc(data.message)}</div>
           <div class="view-from" id="viewFrom">${data.to ? `${t('Для')} ${esc(data.to)}` : ''}${data.to && data.from ? ' · ' : ''}${data.from ? `${t('от')} ${esc(data.from)}` : ''}</div>
           <div class="view-footer">
+            ${festive ? `<p class="view-ny-greeting">${nySnowflakeIcon(15)}${t('Тёплых праздников!')}</p>` : ''}
             <button class="btn btn-primary" onclick="goCreate()">${t('Создать свою открытку')}</button>
             <button class="btn btn-ghost" style="display:inline-flex;align-items:center;gap:7px;" onclick="saveToGarden()">${badgeIconSvg('sprout','currentColor',15)}${t('Сохранить в свой сад')}</button>
             <p class="view-footer-note">${t('Бесплатно, за пару минут — на')} <a href="#" onclick="goHome();return false;">${BRAND}</a></p>
@@ -3945,6 +4100,8 @@ function openCard(withMusic, occasionId, melodyId){
   const reveal = () => {
     envelopeEl.style.display='none';
     document.getElementById('viewContent').classList.add('show');
+    const stage = envelopeEl.closest('.view-stage');
+    if(stage) stage.classList.add('is-open'); // см. .bg-scene--newyear в main.css
     setTimeout(()=>document.getElementById('viewBouquet').classList.add('bloom'), 60);
     setTimeout(()=>document.getElementById('viewMsg').classList.add('show'), 500);
     setTimeout(()=>document.getElementById('viewFrom').classList.add('show'), 700);

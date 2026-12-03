@@ -1536,6 +1536,12 @@ input[type=date], input[type=time]{
    .view-footer в кнопку, существовало и раньше. */
 .view-stage.stage-dark .view-footer-note a{ color:#F3EEE3; }
 .view-stage.stage-dark .view-from.show{ opacity:.75; }
+/* Вторая кнопка подвала ("Сохранить в свой сад") — .btn-ghost красит и текст, и
+   рамку в var(--accent), то есть в тёмно-сливовый: на тёмных сценах ("Ночь",
+   "Новый год") она сливалась с фоном и была почти невидима. Основная кнопка
+   (залитая) и примечание под ней уже переопределены выше — это та же правка. */
+.view-stage.stage-dark .view-footer .btn-ghost{ color:#F3EEE3; border-color:rgba(243,238,227,0.55); }
+.view-stage.stage-dark .view-footer .btn-ghost:hover{ background:rgba(243,238,227,0.1); }
 
 .hidden{display:none !important;}
 .petal{position:fixed; top:-20px; pointer-events:none; z-index:5;}
@@ -1839,3 +1845,68 @@ html.ny .topbar-more.open .topbar-more-panel{ top:calc(100% + 22px); }
   html.ny .topbar-actions > a.topbar-pill .topbar-new-badge{ top:12px; right:5px; }
   html.ny .topbar-more{ margin:0 2px; }
 }
+
+
+/* --- Карточка получателя (renderViewer) ---
+   Остролист на уголке конверта рисуется внутри самого SVG конверта
+   (nySprigMarkup в main.js), стилей не требует. Снегопад — НЕ часть сезонного
+   оформления, а выбор отправителя: см. раздел «Падающий снег» ниже. */
+html.ny .view-ny-greeting{
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  margin:0 0 16px; font-family:'Fraunces',serif; font-style:italic; font-size:15px;
+  color:var(--ink-soft);
+}
+html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
+
+/* ====================== ПАДАЮЩИЙ СНЕГ (выбор отправителя) ======================
+   Включается переключателем «Падающий снег» в «Дополнительно» (поле snow в
+   данных открытки) и от даты/сезона НЕ зависит — это постоянная функция, а не
+   часть новогоднего оформления html.ny. Одна разметка (snowfallHtml в main.js),
+   две формы:
+   · .snowfall — на весь экран получателя. fixed + z-index:-1 внутри .view-stage
+     (тот же приём, что у .bg-scene): снег лежит НАД фоном сцены, но ПОД конвертом,
+     букетом и текстом — не перекрывает пожелание и не перехватывает клики
+     (pointer-events:none). Fixed, а не absolute: у длинной открытки сцена выше
+     экрана, и снег должен идти там, где читатель сейчас, а не только в первом
+     экране страницы.
+   · .snowfall--box — внутри превью конструктора (absolute по .preview-hero);
+     высоту падения (--fall, px) выставляет syncPreviewSnow из реальной высоты
+     превью — у слоя-коробки нет vh-ориентира, как у полноэкранного.
+   На светлых фонах снежинки морозно-голубые (белые на кремовом не видны), на
+   тёмных (.stage-dark: «Ночь», «Новый год») — белые. Параметры каждой снежинки
+   (--x, --s, --d, --delay, --dx, --o) приходят из таблицы SNOWFALL в main.js. */
+.snowfall{ position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; }
+.snowfall--box{ position:absolute; }
+.snowfall i{
+  position:absolute; top:0; left:var(--x); width:var(--s); height:var(--s); opacity:var(--o);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24' fill='none' stroke='%237f95bd' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M0 -10V10' transform='rotate(0)'/%3E%3Cpath d='M0 -10V10' transform='rotate(60)'/%3E%3Cpath d='M0 -10V10' transform='rotate(120)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(0)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(60)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(120)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(180)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(240)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(300)'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation:snow-fall var(--d) linear var(--delay) infinite;
+  will-change:transform;
+}
+.stage-dark .snowfall i{ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M0 -10V10' transform='rotate(0)'/%3E%3Cpath d='M0 -10V10' transform='rotate(60)'/%3E%3Cpath d='M0 -10V10' transform='rotate(120)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(0)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(60)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(120)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(180)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(240)'/%3E%3Cpath d='M-3 -7.6L0 -5L3 -7.6' transform='rotate(300)'/%3E%3C/svg%3E"); }
+@keyframes snow-fall{
+  from{ transform:translate3d(0,-30px,0) rotate(0deg); }
+  to{ transform:translate3d(var(--dx),var(--fall,108vh),0) rotate(200deg); }
+}
+/* Тем, кто просит поменьше движения, снегопад не показываем вовсе — статичные
+   снежинки по верхней кромке экрана выглядели бы просто мусором. */
+@media (prefers-reduced-motion:reduce){ .snowfall{ display:none; } }
+
+/* Фон «Новый год» (сцена — bgSceneSvg('newyear') в main.js).
+   НЕ часть сезонного блока html.ny выше: фон остаётся в списке и после
+   праздников (id хранится в уже отправленных ссылках), так что эти правила —
+   постоянные, при уборке новогоднего оформления их не удалять.
+   · ::before — холодное свечение за центром сцены (за конвертом/букетом):
+     без него фон — плоский градиент; с ним у сцены появляется глубина.
+   · у ОТКРЫТОЙ открытки (.is-open ставит openCard) снежинки приглушаем —
+     иначе на телефоне они ложатся на строки пожелания. Только снежинки
+     (.nyflake): золотые звёзды, боке и ёлки остаются как есть — раньше
+     приглушались все точки сцены подряд, и звёзды из золотых становились
+     грязно-серыми. */
+.view-stage .bg-scene--newyear::before{
+  content:''; position:absolute; left:50%; top:42%; width:130%; aspect-ratio:1 / .8;
+  transform:translate(-50%,-50%);
+  background:radial-gradient(ellipse at center, rgba(125,178,240,.26), rgba(125,178,240,.08) 45%, transparent 68%);
+}
+.view-stage .bg-scene--newyear .nyflake{ transition:opacity .8s ease; }
+.view-stage.is-open .bg-scene--newyear .nyflake{ opacity:.55; }
