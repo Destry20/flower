@@ -295,6 +295,79 @@ test('listRecentGroupCards bubbles up a flag from a single contribution, without
   assert.equal('contributions' in row, false);
 });
 
+/* ---------------- admin: пагинация списков и статистика фонов ---------------- */
+
+function encodeBg(background){
+  return Buffer.from(JSON.stringify({ background, occasion: 'love' }), 'utf8').toString('base64url');
+}
+
+test('pageRecentCards pages with offset, reports the total, and never overlaps pages', () => {
+  const tag = 'pager-' + Date.now();
+  for(let i = 0; i < 7; i++) db.createCard({ userId: null, encodedData: encodeBg('cream'), to: tag + '-' + i });
+  const first = db.pageRecentCards(3, tag, 0);
+  const second = db.pageRecentCards(3, tag, 3);
+  const third = db.pageRecentCards(3, tag, 6);
+  assert.equal(first.total, 7);
+  assert.equal(first.items.length, 3);
+  assert.equal(second.items.length, 3);
+  assert.equal(third.items.length, 1, 'last page holds the remainder');
+  const ids = [...first.items, ...second.items, ...third.items].map(c => c.id);
+  assert.equal(new Set(ids).size, 7, 'older cards are reachable and nothing repeats');
+  assert.equal(db.pageRecentCards(3, tag, 70).items.length, 0, 'offset past the end is just empty');
+  assert.equal(db.listRecentCards(3, tag).length, 3, 'listRecentCards keeps its old shape');
+});
+
+test('pageRecentUsers / pageRecentGroupCards also page with offset and total', () => {
+  const tag = 'pageusers' + Date.now();
+  for(let i = 0; i < 5; i++) db.createUser({ email: tag + i + '@example.com', passwordHash: 'h' });
+  const users = db.pageRecentUsers(2, tag, 2);
+  assert.equal(users.total, 5);
+  assert.equal(users.items.length, 2);
+
+  const gTag = 'pagegroup' + Date.now();
+  for(let i = 0; i < 4; i++) db.createGroupCard({ to: gTag, userId: 'group-pager-user' });
+  const groups = db.pageRecentGroupCards(3, gTag, 3);
+  assert.equal(groups.total, 4);
+  assert.equal(groups.items.length, 1);
+});
+
+test('listRecentCards reports the background of each card; unknown/broken data falls back to the first one', () => {
+  const night = db.createCard({ userId: null, encodedData: encodeBg('night'), to: 'bg-night' });
+  const bogus = db.createCard({ userId: null, encodedData: encodeBg('does-not-exist'), to: 'bg-bogus' });
+  const broken = db.createCard({ userId: null, encodedData: 'not-base64-json!!', to: 'bg-broken' });
+  const bgOf = (c) => db.listRecentCards(50, c.shortId).find(x => x.id === c.id).background;
+  assert.equal(bgOf(night), 'night');
+  assert.equal(bgOf(bogus), 'cream');
+  assert.equal(bgOf(broken), 'cream');
+});
+
+test('incrementCardsCreated counts the chosen background, ignores unknown ids, still counts the card', () => {
+  const before = db.getBackgroundStats();
+  const totalBefore = db.getCardsCreatedTotal();
+  db.incrementCardsCreated('sunset');
+  db.incrementCardsCreated('sunset');
+  db.incrementCardsCreated('sakura');
+  db.incrementCardsCreated('<script>');          // не из белого списка
+  db.incrementCardsCreated('__proto__');         // и не прототип
+  db.incrementCardsCreated();                    // старый клиент без фона
+  const after = db.getBackgroundStats();
+  assert.equal(after.tracked.sunset, before.tracked.sunset + 2);
+  assert.equal(after.tracked.sakura, before.tracked.sakura + 1);
+  assert.deepEqual(Object.keys(after.tracked).sort(), [...after.ids].sort(), 'no foreign keys leak into the counters');
+  assert.equal(db.getCardsCreatedTotal(), totalBefore + 6, 'every ping still counts as a card');
+  assert.ok(after.since > 0, 'tracking start time is recorded');
+});
+
+test('getBackgroundStats counts backgrounds of cards stored on the server', () => {
+  const before = db.getBackgroundStats().stored;
+  db.createCard({ userId: null, encodedData: encodeBg('snow'), to: 'stats-1' });
+  db.createCard({ userId: null, encodedData: encodeBg('snow'), to: 'stats-2' });
+  db.createCard({ userId: null, encodedData: encodeBg('newyear'), to: 'stats-3' });
+  const after = db.getBackgroundStats().stored;
+  assert.equal(after.snow, before.snow + 2);
+  assert.equal(after.newyear, before.newyear + 1);
+});
+
 test('admin TOTP: pending -> confirmed -> disabled state machine', () => {
   assert.deepEqual(db.getAdminTotp(), { secret: null, pending: false, enabled: false });
 

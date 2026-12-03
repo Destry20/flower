@@ -614,10 +614,56 @@ function getCardsCreatedTotal(){
 // Клиент зовёт это при успешном создании ЛЮБОЙ открытки — гостевой или
 // сохранённой за аккаунтом (см. server/routes/stats.js) — просто "пинг",
 // без данных самой открытки, поэтому гостевую приватность это не нарушает.
-function incrementCardsCreated(){
+// Фоны открыток — тот же список id, что и BACKGROUNDS в public/script/main.js
+// (и тот же порядок: первый — запасной вариант для неизвестного/пустого id,
+// см. sanitizeCardData на клиенте). Белый список нужен, чтобы публичный пинг
+// ниже не мог раздуть data.meta произвольными ключами.
+const BACKGROUND_IDS = ['cream', 'blush', 'sage', 'night', 'snow', 'newyear', 'sakura', 'sunset'];
+
+// Клиент зовёт это при успешном создании ЛЮБОЙ открытки — гостевой или
+// сохранённой за аккаунтом (см. server/routes/stats.js) — просто "пинг".
+// Вместе с ним приходит только id выбранного фона (не текст и не получатель):
+// гостевые открытки живут целиком в ссылке и до сервера не долетают, и это
+// единственный способ понять, какие фоны люди реально выбирают. Старый кэшнутый
+// клиент шлёт пинг без фона — тогда просто считаем открытку, как раньше.
+function incrementCardsCreated(background){
   data.meta.cardsCreatedTotal = (data.meta.cardsCreatedTotal || 0) + 1;
+  if(BACKGROUND_IDS.includes(background)){
+    if(!data.meta.backgroundCounts) data.meta.backgroundCounts = {};
+    data.meta.backgroundCounts[background] = (data.meta.backgroundCounts[background] || 0) + 1;
+    if(!data.meta.backgroundCountsSince) data.meta.backgroundCountsSince = Date.now();
+  }
   persist();
   return data.meta.cardsCreatedTotal;
+}
+
+// Фон конкретной сохранённой на сервере открытки (аккаунтной или гостевой
+// короткой ссылки) — он лежит внутри encodedData. Битые/старые данные и
+// неизвестный id откатываем на первый фон — как делает клиент при открытии.
+function cardBackground(card){
+  try{
+    const bg = JSON.parse(Buffer.from(card.encodedData, 'base64url').toString('utf8')).background;
+    return BACKGROUND_IDS.includes(bg) ? bg : BACKGROUND_IDS[0];
+  }catch(e){
+    return BACKGROUND_IDS[0];
+  }
+}
+
+// Для блока "Card backgrounds" в админке. Два разных среза, и они не заменяют
+// друг друга:
+//  - tracked: каждая НОВАЯ открытка (включая гостевые, которые нигде кроме
+//    ссылки не лежат) с момента, когда пинг стал присылать фон (since);
+//  - stored: открытки, которые лежат на сервере (за аккаунтом + гостевые
+//    короткие ссылки), за всё время — для истории до появления пинга.
+function getBackgroundStats(){
+  const tracked = {};
+  const stored = {};
+  for(const id of BACKGROUND_IDS){
+    tracked[id] = (data.meta.backgroundCounts && data.meta.backgroundCounts[id]) || 0;
+    stored[id] = 0;
+  }
+  for(const c of data.cards) stored[cardBackground(c)]++;
+  return { since: data.meta.backgroundCountsSince || null, ids: BACKGROUND_IDS, tracked, stored };
 }
 // query — необязательный поиск по email/имени (регистронезависимо, простое
 // includes, не полнотекстовый поиск — база маленькая, до сотен записей,
@@ -625,13 +671,21 @@ function incrementCardsCreated(){
 // С query — лимит намеренно выше (см. вызов из routes/admin.js): "последние
 // 15" достаточно для ленты, но искать конкретного человека только среди
 // последних 15 бессмысленно.
-function listRecentUsers(limit = 15, query = ''){
+// Вариант с offset и общим числом найденных — для кнопки "Show more" в админке
+// (иначе старые записи за пределами первых N были бы недостижимы).
+function pageRecentUsers(limit = 15, query = '', offset = 0){
   let list = [...data.users].sort((a,b) => b.createdAt - a.createdAt);
   const q = String(query || '').trim().toLowerCase();
   if(q){
     list = list.filter(u => u.email.toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q) || (u.ip || '').includes(q));
   }
-  return list.slice(0, limit).map(u => ({ id: u.id, email: u.email, name: u.name, provider: u.provider || 'password', createdAt: u.createdAt, ip: u.ip || null }));
+  return {
+    total: list.length,
+    items: list.slice(offset, offset + limit).map(u => ({ id: u.id, email: u.email, name: u.name, provider: u.provider || 'password', createdAt: u.createdAt, ip: u.ip || null }))
+  };
+}
+function listRecentUsers(limit = 15, query = ''){
+  return pageRecentUsers(limit, query, 0).items;
 }
 // Для панели администратора — раньше счётчик "cards created" был, а самого
 // списка открыток не было нигде, поэтому не было способа увидеть, что и когда
@@ -639,7 +693,10 @@ function listRecentUsers(limit = 15, query = ''){
 // админке для обзора достаточно метаданных, а не текста чужого пожелания.
 // query ищет по получателю/отправителю/поводу/email владельца/shortId —
 // см. комментарий у listRecentUsers про смысл этого параметра.
-function listRecentCards(limit = 15, query = ''){
+// Вариант с offset и общим числом найденных — см. pageRecentUsers. Фон
+// (decode encodedData) считаем только для вырезанной страницы, а не для всей
+// базы на каждый запрос.
+function pageRecentCards(limit = 15, query = '', offset = 0){
   let list = [...data.cards].sort((a,b) => b.createdAt - a.createdAt);
   const mapped = list.map(c => {
     const owner = findUserById(c.userId);
@@ -661,14 +718,21 @@ function listRecentCards(limit = 15, query = ''){
   const filtered = q
     ? mapped.filter(c => [c.to, c.from, c.occasion, c.shortId, c.ownerEmail, c.ip].some(v => v && v.toLowerCase().includes(q)))
     : mapped;
-  return filtered.slice(0, limit);
+  const byId = new Map(data.cards.map(c => [c.id, c]));
+  return {
+    total: filtered.length,
+    items: filtered.slice(offset, offset + limit).map(c => ({ ...c, background: cardBackground(byId.get(c.id)) }))
+  };
+}
+function listRecentCards(limit = 15, query = ''){
+  return pageRecentCards(limit, query, 0).items;
 }
 // Групповые открытки ("всей компанией") раньше нигде не показывались в
 // админке — отдельная коллекция data.groupCards, до которой ни один из
 // list*-геттеров выше не дотягивался. contributions отдаём только числом
 // (сколько человек подписали), не сам текст — та же логика приватности, что
 // и у encodedData обычных открыток выше.
-function listRecentGroupCards(limit = 15, query = ''){
+function pageRecentGroupCards(limit = 15, query = '', offset = 0){
   let list = [...data.groupCards].sort((a,b) => b.createdAt - a.createdAt);
   const mapped = list.map(g => {
     const owner = findUserById(g.userId);
@@ -696,7 +760,10 @@ function listRecentGroupCards(limit = 15, query = ''){
   const filtered = q
     ? mapped.filter(g => [g.to, g.occasion, g.shortId, g.ownerEmail].some(v => v && v.toLowerCase().includes(q)))
     : mapped;
-  return filtered.slice(0, limit);
+  return { total: filtered.length, items: filtered.slice(offset, offset + limit) };
+}
+function listRecentGroupCards(limit = 15, query = ''){
+  return pageRecentGroupCards(limit, query, 0).items;
 }
 function deleteClientError(id){
   const before = data.errors.length;
@@ -782,6 +849,7 @@ module.exports = {
   recordVisit, getTrafficSummary,
   recordClientError, listClientErrors, clearClientErrors, deleteClientError,
   getCounts, listRecentUsers, listRecentCards, listRecentGroupCards,
+  pageRecentUsers, pageRecentCards, pageRecentGroupCards, getBackgroundStats,
   adminDeleteCard, adminDeleteGroupCard, adminDeleteUser,
   getAdminTotp, setAdminTotpPending, confirmAdminTotp, disableAdminTotp,
   getCardsCreatedTotal, incrementCardsCreated,

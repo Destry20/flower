@@ -23,8 +23,11 @@ router.get('/', (req, res) => {
   res.json({ cardsCreated: db.getCardsCreatedTotal() });
 });
 
+// Тело необязательно: {background: '<id>'} — только id фона из белого списка в
+// db.js (всё остальное там же молча отбрасывается), текста открытки здесь нет.
 router.post('/card-created', (req, res) => {
-  const cardsCreated = db.incrementCardsCreated();
+  const background = req.body && typeof req.body.background === 'string' ? req.body.background : undefined;
+  const cardsCreated = db.incrementCardsCreated(background);
   res.status(201).json({ cardsCreated });
 });
 

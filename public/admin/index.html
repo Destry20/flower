@@ -58,6 +58,26 @@
   td.del{ width:1%; white-space:nowrap; }
   td.del button{ background:none; border:1px solid var(--border); color:#8a7b6a; padding:4px 10px; font-size:12px; border-radius:6px; }
   td.del button:hover{ border-color:var(--danger); color:var(--danger); }
+  /* Длинные списки — в прокручиваемой рамке с липкой шапкой (ползунок), а под
+     ней строка "Showing N of M" и кнопка подгрузки следующей порции. */
+  .list-scroll{ max-height:540px; overflow:auto; position:relative; border:1px solid var(--border); border-radius:8px; }
+  /* Таблицы шире рамки не сжимаем до переносов посреди слов ("gue st") —
+     лучше горизонтальная прокрутка внутри рамки. */
+  .list-scroll table{ min-width:100%; width:max-content; }
+  .list-scroll td.msg{ word-break:normal; overflow-wrap:break-word; }
+  .list-scroll td:first-child{ white-space:nowrap; }
+  .list-scroll thead th{ position:sticky; top:0; background:#faf6ee; z-index:1; box-shadow:0 1px 0 var(--border); }
+  .list-scroll tr:last-child td{ border-bottom:none; }
+  .pager{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px; font-size:12.5px; color:#8a7b6a; }
+  .pager .pager-btns{ display:flex; gap:8px; }
+  .pager button{ padding:6px 12px; font-size:12.5px; }
+  .bg-name{ display:flex; align-items:center; gap:8px; white-space:nowrap; }
+  .bg-dot{ width:14px; height:14px; border-radius:50%; border:1px solid rgba(75,46,61,.25); flex:none; }
+  .bg-bar{ height:8px; background:var(--bg); border-radius:4px; min-width:90px; }
+  .bg-bar i{ display:block; height:100%; background:var(--accent); border-radius:4px; min-width:2px; }
+  .bg-table td, .bg-table th{ vertical-align:middle; }
+  .bg-table td.num{ white-space:nowrap; text-align:right; }
+  .bg-table th.num{ text-align:right; }
   .search-row{ display:flex; gap:8px; margin-bottom:16px; }
   .search-row input{ font:inherit; padding:8px 12px; border:1px solid var(--border); border-radius:6px; flex:1; max-width:320px; }
   .search-row .hint{ font-size:12px; color:#8a7b6a; align-self:center; }
@@ -129,6 +149,11 @@
       <div class="bars" id="trafficBars"></div>
       <div class="bars lbl" id="trafficLabels"></div>
       <div class="updated-at" style="margin-top:10px;">"Views" above are real visitors only — bot/crawler traffic is counted separately and excluded from these numbers.</div>
+    </div>
+
+    <div class="card">
+      <h2>Card backgrounds</h2>
+      <div id="backgroundsList"></div>
     </div>
 
     <div class="card">

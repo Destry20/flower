@@ -110,13 +110,127 @@ function bindDeleteButtons(container, pathPrefix, confirmMsg){
   });
 }
 
-function renderUsers(users){
+// Названия и цвета фонов для админки — тот же набор id, что у BACKGROUNDS в
+// public/script/main.js и BACKGROUND_IDS в server/db.js. Цвет — основной тон
+// фона (для кружка-образца рядом с названием), не точная копия градиента.
+const BACKGROUNDS = {
+  cream:   { label: 'Cream',    color: '#F0E4CE' },
+  blush:   { label: 'Blush',    color: '#F6DDE2' },
+  sage:    { label: 'Sage',     color: '#DCE6D6' },
+  night:   { label: 'Night',    color: '#1B2038' },
+  snow:    { label: 'Winter',   color: '#D3E2EF' },
+  newyear: { label: 'New Year', color: '#15304E' },
+  sakura:  { label: 'Sakura',   color: '#F3DCEB' },
+  sunset:  { label: 'Sunset',   color: '#E99A82' }
+};
+
+function bgDot(id){
+  const info = BACKGROUNDS[id];
+  return `<span class="bg-dot" style="background:${info ? info.color : '#ccc'}"></span>`;
+}
+function bgLabel(id){
+  return BACKGROUNDS[id] ? BACKGROUNDS[id].label : id;
+}
+
+// Какие фоны выбирают. Два среза (см. getBackgroundStats в db.js): "new cards"
+// — каждая созданная открытка, включая гостевые, с момента запуска подсчёта;
+// "on server" — открытки, лежащие на сервере (за аккаунтом и гостевые короткие
+// ссылки), за всё время, это единственная история до запуска подсчёта.
+function renderBackgrounds(bg){
+  const el = $('backgroundsList');
+  const trackedTotal = bg.ids.reduce((s, id) => s + bg.tracked[id], 0);
+  const storedTotal = bg.ids.reduce((s, id) => s + bg.stored[id], 0);
+  // Сортируем по числу выборов среди новых открыток, при равенстве — по
+  // сохранённым, чтобы до первых пингов список не был случайным.
+  const ids = [...bg.ids].sort((a, b) => (bg.tracked[b] - bg.tracked[a]) || (bg.stored[b] - bg.stored[a]));
+  const pct = (n, total) => total ? Math.round(n / total * 100) : 0;
+  el.innerHTML = `<table class="bg-table"><thead><tr>
+      <th>Background</th>
+      <th>New cards${bg.since ? ' since ' + escapeHtml(new Date(bg.since).toLocaleDateString()) : ''}</th>
+      <th class="num"></th>
+      <th class="num">Cards on server</th>
+    </tr></thead><tbody>${
+    ids.map(id => `<tr>
+      <td><span class="bg-name">${bgDot(id)}${escapeHtml(bgLabel(id))}</span></td>
+      <td style="width:38%"><div class="bg-bar"><i style="width:${pct(bg.tracked[id], trackedTotal)}%"></i></div></td>
+      <td class="num">${bg.tracked[id]} <span class="updated-at">(${pct(bg.tracked[id], trackedTotal)}%)</span></td>
+      <td class="num">${bg.stored[id]} <span class="updated-at">(${pct(bg.stored[id], storedTotal)}%)</span></td>
+    </tr>`).join('')
+  }</tbody></table>
+  <div class="updated-at" style="margin-top:10px;">"New cards" counts every card people create — guests included, whose cards only live inside the link — from the day tracking started${bg.since ? '' : ' (the first card created from now on starts it)'}. "Cards on server" is only what's stored here (saved to an account or guest short links), all time.</div>`;
+}
+
+// Длинные списки (signups / cards / group cards): прокручиваемая рамка и под
+// ней "Showing N of M" + кнопки подгрузки. Автообновление раз в минуту
+// перерисовывает список с тем же числом строк и возвращает прокрутку на место,
+// иначе открытая порция схлопывалась бы обратно до 15 каждую минуту.
+const PAGE_STEP = 25;
+const listLimit = { users: 0, cards: 0, groups: 0 }; // 0 — значит "по умолчанию"
+function defaultLimit(){ return searchQuery ? 50 : 15; }
+function limitFor(key){ return Math.max(listLimit[key], defaultLimit()); }
+function listUrl(key){
+  const params = new URLSearchParams({ limit: limitFor(key) });
+  if(searchQuery) params.set('q', searchQuery);
+  return '/' + key + '?' + params.toString();
+}
+async function reloadList(key){
+  const res = await api(listUrl(key));
+  if(key === 'users') renderUsers(res.users, res.total);
+  else if(key === 'cards') renderCards(res.cards, res.total);
+  else renderGroups(res.groups, res.total);
+}
+
+// pendingScroll[key] — индекс строки, к которой прокрутить рамку после
+// перерисовки: после "Show more" это первая строка новой порции (иначе не видно,
+// что что-то подгрузилось), после "Collapse" — самый верх. Без него (обычное
+// автообновление) прокрутка остаётся где была.
+const pendingScroll = {};
+function mountList(key, el, tableHtml, shown, total){
+  const prev = el.querySelector('.list-scroll');
+  const prevTop = prev ? prev.scrollTop : 0;
+  const firstNewRow = pendingScroll[key];
+  delete pendingScroll[key];
+  const remaining = total - shown;
+  el.innerHTML = `<div class="list-scroll">${tableHtml}</div>
+    <div class="pager">
+      <span>Showing ${shown} of ${total}</span>
+      <span class="pager-btns">${remaining > 0 ? `
+        <button class="secondary" data-more="${PAGE_STEP}">Show ${Math.min(PAGE_STEP, remaining)} more</button>
+        <button class="secondary" data-more="all">Show all${remaining > 150 ? ' (' + remaining + ')' : ''}</button>` : ''}${shown > defaultLimit() ? `
+        <button class="secondary" data-more="reset">Collapse</button>` : ''}</span>
+    </div>`;
+  const scroller = el.querySelector('.list-scroll');
+  scroller.scrollTop = prevTop;
+  if(firstNewRow != null){
+    const row = scroller.querySelector('tbody').rows[firstNewRow];
+    scroller.scrollTop = row ? Math.max(0, row.offsetTop - 40) : 0;
+  }
+  el.querySelectorAll('button[data-more]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const mode = btn.dataset.more;
+      btn.disabled = true;
+      const before = listLimit[key];
+      listLimit[key] = mode === 'all' ? total : (mode === 'reset' ? 0 : shown + PAGE_STEP);
+      pendingScroll[key] = mode === 'reset' ? -1 : shown;
+      try{
+        await reloadList(key);
+      }catch(e){
+        listLimit[key] = before;
+        delete pendingScroll[key];
+        btn.disabled = false;
+        alert(e.message);
+      }
+    });
+  });
+}
+
+function renderUsers(users, total){
   const el = $('usersList');
   if(!users.length){
     el.innerHTML = '<div class="empty">No accounts found.</div>';
     return;
   }
-  el.innerHTML = `<table><thead><tr><th>Signed up</th><th>Email</th><th>Name</th><th>IP</th><th></th><th></th></tr></thead><tbody>${
+  mountList('users', el, `<table><thead><tr><th>Signed up</th><th>Email</th><th>Name</th><th>IP</th><th></th><th></th></tr></thead><tbody>${
     users.map(u => `<tr>
       <td>${fmtTime(u.createdAt)}</td>
       <td class="msg">${escapeHtml(u.email)}</td>
@@ -125,7 +239,7 @@ function renderUsers(users){
       <td>${u.provider === 'google' ? '<span class="tag tag-google">Google</span>' : ''}</td>
       <td class="del"><button data-id="${u.id}">Delete</button></td>
     </tr>`).join('')
-  }</tbody></table>`;
+  }</tbody></table>`, users.length, total);
   bindDeleteButtons(el, '/users/', 'Delete this account? This also removes any cards saved under it. This cannot be undone.');
 }
 
@@ -139,17 +253,18 @@ function flagBadge(item){
   return `<span class="tag tag-flagged" title="${escapeHtml(reasons)}">🚩 ${escapeHtml(reasons)}</span>`;
 }
 
-function renderCards(cards){
+function renderCards(cards, total){
   const el = $('cardsList');
   if(!cards.length){
     el.innerHTML = '<div class="empty">No cards found.</div>';
     return;
   }
-  el.innerHTML = `<table><thead><tr><th>Created</th><th>By</th><th>Occasion</th><th>To</th><th>IP</th><th></th><th>Link</th><th></th><th></th></tr></thead><tbody>${
+  mountList('cards', el, `<table><thead><tr><th>Created</th><th>By</th><th>Occasion</th><th>Background</th><th>To</th><th>IP</th><th></th><th>Link</th><th></th><th></th></tr></thead><tbody>${
     cards.map(c => `<tr${c.flagged ? ' class="row-flagged"' : ''}>
       <td>${fmtTime(c.createdAt)}</td>
       <td class="msg">${escapeHtml(c.ownerEmail || 'guest')}</td>
       <td class="msg">${escapeHtml(c.occasion || '—')}</td>
+      <td><span class="bg-name">${bgDot(c.background)}${escapeHtml(bgLabel(c.background))}</span></td>
       <td class="msg">${escapeHtml(c.to || '—')}</td>
       <td class="msg">${escapeHtml(c.ip || '—')}</td>
       <td>${flagBadge(c)}</td>
@@ -157,7 +272,7 @@ function renderCards(cards){
       <td class="del"><button class="secondary preview-btn" data-shortid="${escapeHtml(c.shortId)}">Preview</button></td>
       <td class="del"><button data-id="${c.id}">Delete</button></td>
     </tr>`).join('')
-  }</tbody></table>`;
+  }</tbody></table>`, cards.length, total);
   bindDeleteButtons(el, '/cards/', 'Delete this card? This cannot be undone.');
   bindPreviewButtons(el);
 }
@@ -200,13 +315,13 @@ $('previewModal').addEventListener('click', (e) => { if(e.target.id === 'preview
 // listRecentGroupCards в db.js). closed берём уже посчитанным с сервера
 // (isGroupCardClosed), а не пересчитываем closesAt здесь — источник истины
 // один, на сервере.
-function renderGroups(groups){
+function renderGroups(groups, total){
   const el = $('groupsList');
   if(!groups.length){
     el.innerHTML = '<div class="empty">No group cards found.</div>';
     return;
   }
-  el.innerHTML = `<table><thead><tr><th>Created</th><th>Organizer</th><th>Occasion</th><th>To</th><th>Signed</th><th>Status</th><th></th><th>Link</th><th></th></tr></thead><tbody>${
+  mountList('groups', el, `<table><thead><tr><th>Created</th><th>Organizer</th><th>Occasion</th><th>To</th><th>Signed</th><th>Status</th><th></th><th>Link</th><th></th></tr></thead><tbody>${
     groups.map(g => `<tr${g.flagged ? ' class="row-flagged"' : ''}>
       <td>${fmtTime(g.createdAt)}</td>
       <td class="msg">${escapeHtml(g.ownerEmail || '—')}</td>
@@ -218,7 +333,7 @@ function renderGroups(groups){
       <td><a href="/group/${encodeURIComponent(g.shortId)}" target="_blank" rel="noopener">/group/${escapeHtml(g.shortId)}</a></td>
       <td class="del"><button data-id="${g.shortId}">Delete</button></td>
     </tr>`).join('')
-  }</tbody></table>`;
+  }</tbody></table>`, groups.length, total);
   bindDeleteButtons(el, '/groups/', 'Delete this group card? This cannot be undone.');
 }
 
@@ -233,18 +348,20 @@ const AUTO_REFRESH_MS = 60000;
 let searchQuery = '';
 
 async function loadDashboard(){
-  const q = searchQuery ? '?q=' + encodeURIComponent(searchQuery) : '';
+  // Лимит каждого списка запоминается (см. listLimit): раскрытая через "Show
+  // more" порция не схлопывается при автообновлении и после удаления строки.
   const [stats, errorsRes, usersRes, cardsRes, groupsRes] = await Promise.all([
-    api('/stats'), api('/errors'), api('/users' + q), api('/cards' + q), api('/groups' + q)
+    api('/stats'), api('/errors'), api(listUrl('users')), api(listUrl('cards')), api(listUrl('groups'))
   ]);
   currentSiteEnabled = stats.siteEnabled;
   renderTraffic(stats.traffic, stats.counts);
+  renderBackgrounds(stats.backgrounds);
   renderStatus(stats.siteEnabled);
   renderRecent(stats.traffic.recent);
   renderErrors(errorsRes.errors);
-  renderUsers(usersRes.users);
-  renderCards(cardsRes.cards);
-  renderGroups(groupsRes.groups);
+  renderUsers(usersRes.users, usersRes.total);
+  renderCards(cardsRes.cards, cardsRes.total);
+  renderGroups(groupsRes.groups, groupsRes.total);
   $('updatedAt').textContent = 'Updated ' + new Date().toLocaleTimeString();
 }
 
@@ -334,6 +451,7 @@ $('clearErrorsBtn').addEventListener('click', async () => {
 
 function runSearch(){
   searchQuery = $('searchInput').value.trim();
+  listLimit.users = listLimit.cards = listLimit.groups = 0;
   $('searchClearBtn').style.display = searchQuery ? '' : 'none';
   loadDashboard().catch(err => console.error(err));
 }

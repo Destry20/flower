@@ -1705,8 +1705,16 @@ async function fetchHeroCardCount(){
 // "Пинг" при успешном создании открытки — и гостевой, и сохранённой за
 // аккаунтом (см. saveAndShare) — не блокирует основной поток и не важен,
 // если не удался: это просто витринная цифра, а не часть сохранения открытки.
-function pingCardCreated(){
-  fetch('/api/stats/card-created', { method:'POST' }).catch(()=>{});
+// Вместе с пингом уходит только id выбранного фона — по нему админка считает,
+// какие фоны люди берут (гостевые открытки живут лишь в ссылке, иначе их не
+// увидеть). Ни текста, ни получателя в пинге нет; сервер принимает id только
+// из своего белого списка.
+function pingCardCreated(background){
+  fetch('/api/stats/card-created', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ background })
+  }).catch(()=>{});
 }
 
 /* ====================== ГОТОВЫЕ ПРИМЕРЫ ======================
@@ -3589,7 +3597,7 @@ function renderShareScreen(url, expiresAt){
   // expiresAt приходит только для гостевой короткой ссылки (см. вызов в
   // saveAndShare) — открытки за аккаунтом и длинные самодостаточные ссылки
   // не истекают, поэтому для них он не передаётся.
-  pingCardCreated();
+  pingCardCreated(state.background);
   setPageTitle(t('Открытка готова'));
   const isLong = url.length > LINK_WARN_LENGTH;
   const isShortLink = /\/c\/[A-Za-z0-9]+$/.test(url);

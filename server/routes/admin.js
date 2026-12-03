@@ -126,6 +126,7 @@ router.get('/stats', requireAdmin, (req, res) => {
   res.json({
     traffic: db.getTrafficSummary(),
     counts: db.getCounts(),
+    backgrounds: db.getBackgroundStats(),
     siteEnabled: db.getSiteEnabled()
   });
 });
@@ -146,11 +147,21 @@ router.delete('/errors/:id', requireAdmin, (req, res) => {
 });
 
 // ?q= включает поиск (по email/имени/поводу/получателю/shortId — см. db.js) и
-// поднимает лимит с 15 до 50: "последние 15" достаточно для ленты, но искать
-// конкретную запись только среди последних 15 бессмысленно.
-router.get('/users', requireAdmin, (req, res) => {
+// поднимает лимит по умолчанию с 15 до 50: "последние 15" достаточно для
+// ленты, но искать конкретную запись только среди последних 15 бессмысленно.
+// ?limit=&offset= — чтобы в панели можно было долистать и до старых записей
+// ("Show more"): limit ограничен сверху, чтобы один запрос не вытягивал всю
+// базу разом. В ответе total — сколько всего записей подходит под запрос.
+function pageParams(req){
   const q = typeof req.query.q === 'string' ? req.query.q : '';
-  res.json({ users: db.listRecentUsers(q ? 50 : 15, q) });
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || (q ? 50 : 15), 1), 500);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  return { q, limit, offset };
+}
+router.get('/users', requireAdmin, (req, res) => {
+  const { q, limit, offset } = pageParams(req);
+  const page = db.pageRecentUsers(limit, q, offset);
+  res.json({ users: page.items, total: page.total });
 });
 router.delete('/users/:id', requireAdmin, (req, res) => {
   const removed = db.adminDeleteUser(req.params.id);
@@ -159,8 +170,9 @@ router.delete('/users/:id', requireAdmin, (req, res) => {
 });
 
 router.get('/cards', requireAdmin, (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q : '';
-  res.json({ cards: db.listRecentCards(q ? 50 : 15, q) });
+  const { q, limit, offset } = pageParams(req);
+  const page = db.pageRecentCards(limit, q, offset);
+  res.json({ cards: page.items, total: page.total });
 });
 router.delete('/cards/:id', requireAdmin, (req, res) => {
   const removed = db.adminDeleteCard(req.params.id);
@@ -193,8 +205,9 @@ router.get('/cards/:shortId/preview', requireAdmin, (req, res) => {
 });
 
 router.get('/groups', requireAdmin, (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q : '';
-  res.json({ groups: db.listRecentGroupCards(q ? 50 : 15, q) });
+  const { q, limit, offset } = pageParams(req);
+  const page = db.pageRecentGroupCards(limit, q, offset);
+  res.json({ groups: page.items, total: page.total });
 });
 router.delete('/groups/:shortId', requireAdmin, (req, res) => {
   const removed = db.adminDeleteGroupCard(req.params.shortId);
