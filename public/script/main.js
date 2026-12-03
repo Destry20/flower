@@ -68,6 +68,27 @@ function toggleTheme(){
   applyTheme();
   renderRoute(); // перерисовать шапку — у кнопки переключения меняются иконка и aria-label
 }
+
+/* ====================== НОВОГОДНЕЕ ОФОРМЛЕНИЕ ====================== */
+// Включается само: с 1 декабря по 14 января включительно (по часам
+// посетителя) — дальше сайт сам возвращается в обычный вид, убирать руками
+// ничего не нужно. ?ny=1 / ?ny=0 в адресе принудительно включают/выключают
+// режим (чтобы проверить его вне сезона). Сами стили — отдельный блок в конце
+// main.css, под классом html.ny; без этого класса они не действуют вовсе.
+function isNewYearSeason(now){
+  const d = now || new Date();
+  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 14); // месяцы с 0: 11 — декабрь, 0 — январь
+}
+function applyNewYearTheme(){
+  let on = isNewYearSeason();
+  try{
+    const forced = new URLSearchParams(location.search).get('ny');
+    if(forced === '1') on = true;
+    else if(forced === '0') on = false;
+  }catch(e){}
+  document.documentElement.classList.toggle('ny', on);
+}
+applyNewYearTheme();
 function tr(obj){
   if(obj == null) return '';
   if(typeof obj === 'string') return obj;
@@ -2429,12 +2450,24 @@ function menuIconSvg(){
 // Общий топбар для всех "внутренних" страниц (конструктор, мои открытки,
 // аккаунт, юридические страницы) — держит навигацию и состояние входа
 // в одном месте, чтобы не дублировать разметку по страницам.
+// Какой пункт шапки соответствует текущему экрану — его отмечаем
+// aria-current="page" (для скринридеров; в новогоднем оформлении под ним
+// ещё рисуется треугольник, см. html.ny в main.css). Пункты внутри
+// выпадающего меню ("Мои открытки" и т.п.) не отмечаем — они скрыты за кнопкой.
+function topbarCurrent(){
+  const h = location.hash;
+  if(h === '#dates') return 'dates';
+  if(h === '#login' || h === '#register' || h === '#forgot' || h === '#account' || h.startsWith('#reset=')) return 'account';
+  return '';
+}
 function topbarHtml(){
+  const cur = topbarCurrent();
+  const curAttr = (name) => cur === name ? ' aria-current="page"' : '';
   return `<div class="topbar">
     <div class="brand" tabindex="0" role="link" onclick="goHome()" onkeydown="activateOnKey(event)" style="cursor:pointer;">${leafIcon()}${BRAND}</div>
     <div class="topbar-actions">
       <button class="theme-toggle" onclick="toggleTheme()" aria-label="${uiTheme==='dark'?t('Включить светлую тему'):t('Включить тёмную тему')}" title="${uiTheme==='dark'?t('Включить светлую тему'):t('Включить тёмную тему')}">${themeIconSvg(uiTheme)}</button>
-      <a class="topbar-pill" href="#dates" aria-label="${t('Важные даты')}">${badgeIconSvg('bell','currentColor',16)}<span class="topbar-pill-label">${t('Важные даты')}</span><span class="topbar-new-badge">${t('новое')}</span></a>
+      <a class="topbar-pill" href="#dates"${curAttr('dates')} aria-label="${t('Важные даты')}">${badgeIconSvg('bell','currentColor',16)}<span class="topbar-pill-label">${t('Важные даты')}</span><span class="topbar-new-badge">${t('новое')}</span></a>
       <a class="topbar-pill topbar-support-btn" href="https://ko-fi.com/vivorose" target="_blank" rel="noopener noreferrer" aria-label="${t('Поддержать')}">${badgeIconSvg('coffee','currentColor',16)}<span class="topbar-pill-label">${t('Поддержать')}</span></a>
       <div class="topbar-more ${topbarMenuOpen?'open':''}" id="topbarMore">
         <button class="topbar-menu-btn" onclick="toggleTopbarMenu()" aria-expanded="${topbarMenuOpen}" aria-label="${t('Меню')}">${menuIconSvg()}</button>
@@ -2451,8 +2484,8 @@ function topbarHtml(){
         </div>
       </div>
       ${session.user
-        ? `<button class="topbar-pill" onclick="location.hash='account'">${badgeIconSvg('you','currentColor',16)}${esc(session.user.name || session.user.email.split('@')[0])}</button>`
-        : `<button class="topbar-pill" onclick="location.hash='login'">${badgeIconSvg('you','currentColor',16)}${t('Войти')}</button>`}
+        ? `<button class="topbar-pill"${curAttr('account')} onclick="location.hash='account'">${badgeIconSvg('you','currentColor',16)}${esc(session.user.name || session.user.email.split('@')[0])}</button>`
+        : `<button class="topbar-pill"${curAttr('account')} onclick="location.hash='login'">${badgeIconSvg('you','currentColor',16)}${t('Войти')}</button>`}
     </div>
   </div>`;
 }
