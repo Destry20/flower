@@ -1892,7 +1892,7 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
    снежинки по верхней кромке экрана выглядели бы просто мусором. */
 @media (prefers-reduced-motion:reduce){ .snowfall{ display:none; } }
 
-/* ====================== СЦЕНЫ ФОНОВ («Новый год», «Ночь», «Зима», «Сакура», «Закат») ======================
+/* ====================== СЦЕНЫ ФОНОВ («Новый год», «Ночь», «Зима», «Сакура», «Закат», «Шалфей», «Румяна») ======================
    Сами сцены рисует bgSceneSvg() в main.js; здесь — то, что удобнее CSS: мерцание звёзд,
    приглушение снежинок и лепестков у открытой открытки, «горизонт» (холмы и солнце).
    НЕ часть сезонного блока html.ny выше: фоны остаются в списке и после праздников
@@ -1929,12 +1929,20 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
 .bg-scene-horizon{ position:absolute; left:0; right:0; bottom:0; aspect-ratio:300 / 50; }
 .bg-scene-hill{ position:absolute; inset:0; width:100%; height:100%; }
 .bg-scene-branch-left--sm{ width:28%; }
+.bg-scene-branch--sm{ width:26%; }
 /* На «Закате» ближние холмы лежат под нижними строками (подпись у открытки, подсказка в
    конструкторе); у серо-зелёного текста по умолчанию там контраст ниже 3:1 — берём
    более тёмный сливовый. */
 .stage-sunset .view-footer-note,
 .stage-sunset .view-footer-note a,
 .stage-sunset .preview-note{ color:#3D2A34; }
+/* «Шалфей» и «Румяна» — то же: нижние строки лежат на цветных холмах. */
+.stage-sage .view-footer-note,
+.stage-sage .view-footer-note a,
+.stage-sage .preview-note{ color:#2F3B2A; }
+.stage-blush .view-footer-note,
+.stage-blush .view-footer-note a,
+.stage-blush .preview-note{ color:#4B2E3D; }
 /* Лучи от солнца: полукруг, центр — в центре солнца (66% высоты горизонта), к краям
    гаснет маской. Свет едва заметный — это фактура, а не «веер». */
 .bg-scene-rays{

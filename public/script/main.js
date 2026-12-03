@@ -635,10 +635,10 @@ const ENVELOPES = [
 // перекрашивать в светлый (см. .stage-dark в main.css)
 const BACKGROUNDS = [
   {id:'cream', label:{ru:'Кремовый',en:'Cream'}, css:'linear-gradient(180deg,#F0E4CE,#FAF3E7)'},
-  {id:'blush', label:{ru:'Румяна',en:'Blush'}, css:'linear-gradient(180deg,#F6DDE2,#FBEFE9)'},
-  {id:'sage', label:{ru:'Шалфей',en:'Sage'}, css:'linear-gradient(180deg,#DCE6D6,#F2F5EE)'},
+  {id:'blush', label:{ru:'Румяна',en:'Blush'}, css:'radial-gradient(circle at 0% 0%,rgba(255,255,255,.7),rgba(255,255,255,0) 34%),radial-gradient(circle at 100% 100%,rgba(255,196,170,.3),rgba(255,196,170,0) 40%),linear-gradient(180deg,#F6DDE2,#FBEFE9)'},
+  {id:'sage', label:{ru:'Шалфей',en:'Sage'}, css:'radial-gradient(circle at 0% 0%,rgba(255,255,255,.7),rgba(255,255,255,0) 36%),radial-gradient(circle at 100% 0%,rgba(255,255,255,.5),rgba(255,255,255,0) 30%),radial-gradient(ellipse 80% 26% at 50% 100%,rgba(170,200,160,.35),rgba(170,200,160,0) 70%),linear-gradient(180deg,#DCE6D6,#F2F5EE)'},
   {id:'night', label:{ru:'Ночь',en:'Night'}, css:'radial-gradient(circle clamp(90px,16vw,150px) at 86.5% 75px,rgba(201,210,255,.34),rgba(201,210,255,.24) 20%,rgba(201,210,255,.135) 40%,rgba(201,210,255,.06) 60%,rgba(201,210,255,.02) 80%,rgba(201,210,255,0)),radial-gradient(ellipse 90% 30% at 50% 100%,rgba(150,125,215,.34),rgba(150,125,215,0) 72%),radial-gradient(ellipse 60% 40% at 50% 38%,rgba(120,110,200,.14),rgba(120,110,200,0) 70%),linear-gradient(180deg,#1B2038,#3A3159)', dark:true},
-  // У «Ночи», «Нового года», «Зимы», «Сакуры» и «Заката» светлые пятна по углам/снизу (иней, дымка, рассвет) лежат
+  // У «Ночи», «Нового года», «Зимы», «Сакуры», «Заката», «Шалфея» и «Румян» светлые пятна по углам/снизу (иней, дымка, рассвет) лежат
   // прямо в фоне: как слой сцены они упирались в край .preview-hero (он меньше всей сцены
   // превью) и читались светлым/розовым прямоугольником.
   {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'radial-gradient(circle at 0% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 34%),radial-gradient(circle at 100% 0%,rgba(255,255,255,.85),rgba(255,255,255,0) 30%),radial-gradient(ellipse 80% 26% at 50% 100%,rgba(255,214,170,.38),rgba(255,214,170,0) 70%),linear-gradient(180deg,#d3e2ef,#f4f8fb)'},
@@ -3012,43 +3012,110 @@ function bgSceneSvg(bgId){
   </div>`;
   }
   if(bgId==='sage'){
-    // Настоящий лист — та же "капля с жилкой", что и у зелени букета
-    // (leafSpray, см. выше в файле), а не эллипс: у эллипса с радиальным
-    // бликом нет ни одного признака листа (ни острого кончика, ни жилки),
-    // поэтому он и читался просто шариком/бусиной.
-    const leaf = (x,y,angle,len,color,dark) => {
-      const w = len*0.4;
-      return `<g transform="translate(${x} ${y}) rotate(${angle})"><path d="M0,0 C${-w},${-len*0.3} ${-w*0.9},${-len*0.75} 0,${-len} C${w*0.9},${-len*0.75} ${w},${-len*0.3} 0,0 Z" fill="${color}" opacity=".8"/><path d="M0,-1 L0,${-len+1.3}" stroke="${dark}" stroke-width=".35" opacity=".5"/></g>`;
+    // «Шалфей» — луг с эвкалиптовой веткой. Сзади вперёд: светлая дымка (в самом фоне,
+    // BACKGROUNDS.sage) → две ветки в верхних углах (круглые листья парами вдоль
+    // стебля, у каждого жилка и свой оттенок: зелёный, светлый, голубовато-зелёный) →
+    // падающие листья, бабочка, пыльца → «горизонт»: два зелёных холма, пучки травы и
+    // ромашки. Листья растут не «веером в одну точку», а от стебля вперёд, к кончику
+    // ветки — честная геометрия по касательной кривой, как у настоящей ветки.
+    const gA = rid(), gB = rid(), gC = rid(), hf = rid(), hn = rid();
+    const defs = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+      <linearGradient id="${gA}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7E9A78"/><stop offset="1" stop-color="#ADC3A5"/></linearGradient>
+      <linearGradient id="${gB}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8DA88A"/><stop offset="1" stop-color="#BDD0B4"/></linearGradient>
+      <linearGradient id="${gC}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#86A39A"/><stop offset="1" stop-color="#B6CCC3"/></linearGradient>
+    </defs></svg>`;
+    const GR = [gA,gB,gC,gB];
+    const f2 = v => v.toFixed(2);
+    // Круглый лист «монеткой» (как у эвкалипта): основание в (0,0), кончик вверх.
+    const leafPath = r => `M0,0 C${f2(-r*.9)},${f2(-r*.3)} ${f2(-r*.95)},${f2(-r*1.45)} 0,${f2(-r*1.75)} C${f2(r*.95)},${f2(-r*1.45)} ${f2(r*.9)},${f2(-r*.3)} 0,0Z`;
+    const leaf = (x,y,ang,r,gi,o) => `<g transform="translate(${f2(x)} ${f2(y)}) rotate(${ang.toFixed(1)})" opacity="${o}"><path d="${leafPath(r)}" fill="url(#${GR[gi%4]})" stroke="#6F8A68" stroke-opacity=".28" stroke-width="${(r*.04).toFixed(3)}"/><path d="M0,${f2(-r*.12)} L0,${f2(-r*1.5)}" stroke="#6F8A68" stroke-opacity=".4" stroke-width="${(r*.045).toFixed(3)}" stroke-linecap="round"/></g>`;
+    // Ветка: кубическая кривая p[0..3]; n пар листьев вдоль неё, размер от rMax к rMin.
+    const euc = (p, n, rMax, rMin, sw) => {
+      const pt = t => { const u = 1-t; return [u*u*u*p[0][0]+3*u*u*t*p[1][0]+3*u*t*t*p[2][0]+t*t*t*p[3][0], u*u*u*p[0][1]+3*u*u*t*p[1][1]+3*u*t*t*p[2][1]+t*t*t*p[3][1]]; };
+      const tg = t => { const u = 1-t; return [3*u*u*(p[1][0]-p[0][0])+6*u*t*(p[2][0]-p[1][0])+3*t*t*(p[3][0]-p[2][0]), 3*u*u*(p[1][1]-p[0][1])+6*u*t*(p[2][1]-p[1][1])+3*t*t*(p[3][1]-p[2][1])]; };
+      const dirOf = t => { const d = tg(t); return Math.atan2(d[0], -d[1]) * 180 / Math.PI; };
+      let out = `<path d="M${p[0]} C${p[1]} ${p[2]} ${p[3]}" fill="none" stroke="#6F8A68" stroke-width="${sw}" stroke-linecap="round" opacity=".8"/>`;
+      for(let i=0;i<n;i++){
+        const t = .1 + .82*(n>1 ? i/(n-1) : 0), r = rMax - (rMax-rMin)*(n>1 ? i/(n-1) : 0), a = dirOf(t), q = pt(t);
+        out += leaf(q[0],q[1], a-58-(i%3)*4, r, i, .93) + leaf(q[0],q[1], a+58+(i%2)*5, r*.92, i+1, .9);
+      }
+      const e = pt(1);
+      return out + leaf(e[0],e[1], dirOf(1), rMin*1.1, 0, .93);
     };
-    // Раньше угол каждого листа был подобран на глаз, без расчёта — листья
-    // торчали вдоль самого стебля, а не в стороны от него, плюс вторая
-    // веточка у основания сливалась с ними в одно пятно. Теперь честная
-    // геометрия: один прямой стебель (40,2)→(12,24), у него понятное
-    // направление, и лист сидит СТРОГО перпендикулярно этому направлению
-    // (±90°, с небольшим наклоном вперёд — так растут настоящие листья, не
-    // точно поперёк), чередуясь через один на разные стороны стебля — а
-    // не пучком на одной.
-    const base = '#8CA087', accent = '#A3B79A', dark = darken('#8CA087', 22), g = rid();
-    return `<div class="bg-scene" aria-hidden="true">
-    <svg class="bg-scene-branch-left" viewBox="0 0 40 40" aria-hidden="true">
-      <path d="M40,2 L12,24" stroke="#5C7457" stroke-width="1.6" opacity=".55" stroke-linecap="round"/>
-      ${leaf(35,6,155,6.2,base,dark)}${leaf(28,11,308,6.8,base,dark)}${leaf(21.5,16.5,150,6,accent,dark)}${leaf(15.4,21.4,312,5,accent,dark)}
-    </svg>
-    ${strip(stripFade(g,'#5C7457',.42), `<path d="M0,22 Q75,12 150,20 Q225,28 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`)}
+    const branchMain = `<svg class="bg-scene-branch-left" viewBox="0 0 40 40" aria-hidden="true">
+      ${euc([[41,-1],[33,6],[21,13],[11,34]], 8, 2.7, 1.5, 1.2)}
+      ${euc([[31.4,6.95],[29,3.5],[25,1.5],[20,2]], 4, 2, 1.3, .8)}
+    </svg>`;
+    const branchSmall = `<svg class="bg-scene-branch bg-scene-branch--sm" viewBox="0 0 40 40" aria-hidden="true">
+      ${euc([[41,-1],[35,4],[28,8],[20,17]], 5, 2.5, 1.5, 1.1)}
+    </svg>`;
+    const drift = h => h.replace('class="bg-scene-dot"', 'class="bg-scene-dot scene-drift"');
+    // Отдельный лист (10×10, основание внизу); bl — размытие (передний план).
+    const loose = (x,y,size,rot,o,gi,bl) => drift(dot(x,y,size,`<g transform="translate(5 8.4) rotate(${rot})" opacity="${o}"${bl ? ` style="filter:blur(${bl}px)"` : ''}><path d="${leafPath(4.6)}" fill="url(#${GR[gi%4]})" stroke="#6F8A68" stroke-opacity=".28" stroke-width=".14"/><path d="M0,-.6 L0,-6.6" stroke="#6F8A68" stroke-opacity=".4" stroke-width=".18" stroke-linecap="round"/></g>`));
+    const butterfly = `<g transform="rotate(18 5 5)"><path d="M5 5C3.6 2.2 1 1.4 .8 3.4C.6 5 2.6 6 5 5Z" fill="#F4DE9A" stroke="#B89A4A" stroke-width=".25"/><path d="M5 5C6.4 2.2 9 1.4 9.2 3.4C9.4 5 7.4 6 5 5Z" fill="#F4DE9A" stroke="#B89A4A" stroke-width=".25"/><path d="M5 5.2C3.8 6.4 2.4 8.4 3.6 8.8C4.6 9 5 7 5 5.2Z" fill="#EBCB78" stroke="#B89A4A" stroke-width=".25"/><path d="M5 5.2C6.2 6.4 7.6 8.4 6.4 8.8C5.4 9 5 7 5 5.2Z" fill="#EBCB78" stroke="#B89A4A" stroke-width=".25"/><path d="M5 3.8V7.2" stroke="#6B5632" stroke-width=".5" stroke-linecap="round"/></g>`;
+    const daisy = (cx,cy,r) => { let p = ''; for(let i=0;i<6;i++) p += `<ellipse cx="${cx}" cy="${f2(cy-r*.62)}" rx="${f2(r*.3)}" ry="${f2(r*.62)}" fill="#fff" transform="rotate(${i*60} ${cx} ${cy})"/>`; return p + `<circle cx="${cx}" cy="${cy}" r="${f2(r*.3)}" fill="#F2C94C"/>`; };
+    const tuft = c => `<path d="M1 10Q2 5.5 1.4 2.2Q3.4 6 4 10ZM3.6 10Q4.4 3.4 5.4 .6Q6.6 4.4 6.6 10ZM6 10Q7.4 5.4 8.8 3.2Q8.4 7 8.6 10Z" fill="${c}"/>`;
+    const flowerStem = `<path d="M5 10C5.2 7 4.6 4.6 5 2.8" stroke="#7C9976" stroke-width=".5" fill="none" stroke-linecap="round"/><path d="M5 7.2Q3.2 6.4 2.6 5.2Q4.2 5.4 5 6.6Z" fill="#8FAA89"/>${daisy(5,2,1.9)}`;
+    // Дерево/пучок на холме: base — линия земли в % высоты горизонта (высота квадрата
+    // в этих единицах = size*6, потому что горизонт в 6 раз уже, чем широк).
+    const onHill = (x,base,size,inner) => dot(x, base - size*3 + 2, size, inner);
+    const horizon = `<div class="bg-scene-horizon">
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hf}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CADBC2" stop-opacity=".85"/><stop offset="1" stop-color="#BBD0B2" stop-opacity=".97"/></linearGradient></defs><path d="M0,24 Q35,14 80,20 Q120,26 165,15 Q215,6 255,16 Q282,21 300,15 L300,50 L0,50Z" fill="url(#${hf})"/></svg>
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hn}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B4CAAB" stop-opacity=".94"/><stop offset="1" stop-color="#A5BD9C" stop-opacity=".98"/></linearGradient></defs><path d="M0,38 Q50,28 105,35 Q165,43 220,32 Q265,26 300,31 L300,50 L0,50Z" fill="url(#${hn})"/></svg>
+      ${onHill(25,65,3.4,tuft('#8FAA89'))}${onHill(40,73,2.8,tuft('#97B091'))}${onHill(60,75,3,tuft('#8FAA89'))}${onHill(75,62,3.2,tuft('#97B091'))}
+      ${onHill(6,68,5.6,flowerStem)}${onHill(11,66,4.2,flowerStem)}${onHill(92,58,5.8,flowerStem)}
+      ${dot(18,80,1.4,daisy(5,5,4.2))}${dot(33,86,1.5,daisy(5,5,4.2))}${dot(47,90,1.3,daisy(5,5,4.2))}${dot(55,88,1.4,daisy(5,5,4.2))}${dot(68,84,1.5,daisy(5,5,4.2))}${dot(82,78,1.4,daisy(5,5,4.2))}${dot(10,86,1.3,daisy(5,5,4.2))}${dot(95,74,1.3,daisy(5,5,4.2))}
+    </div>`;
+    return `<div class="bg-scene bg-scene--sage" aria-hidden="true">
+    ${defs}
+    ${horizon}
+    ${branchMain}
+    ${branchSmall}
+    ${loose(16,42,3.4,-30,.85,0)}${loose(84,48,3,40,.8,2)}${loose(24,64,2.6,100,.75,1)}${loose(78,72,3.4,-70,.8,0)}${loose(42,16,2.4,20,.7,2)}${loose(62,10,2.2,-110,.65,1)}
+    ${loose(10,78,2.8,60,.7,2)}${loose(92,84,2.4,-20,.7,0)}${loose(46,50,1.8,70,.4,1)}${loose(32,36,1.6,-10,.35,0)}
+    ${loose(7,56,5.4,15,.5,1,.8)}${loose(96,26,5,-35,.5,0,.8)}
+    ${drift(dot(72,36,4.4,butterfly))}
+    ${dot(22,24,3,bokeh('#F6F0C4',.5,3.2))}${dot(70,58,4,bokeh('#F6F0C4',.4,3.2))}${dot(52,34,2.4,bokeh('#F6F0C4',.4,3.2))}${dot(38,70,3.2,bokeh('#F6F0C4',.4,3.2))}${dot(88,14,3,bokeh('#F6F0C4',.4,3.2))}
+    ${twinkle(dot(30,48,2,star('#FFFFFF','.9',true)),4.4,0)}${twinkle(dot(60,26,1.8,star('#FFFFFF','.8',true)),5.2,1.3)}${twinkle(dot(80,62,1.6,star('#FFFFFF','.8',true)),3.8,.6)}
   </div>`;
   }
   if(bgId==='blush'){
-    const front = rid(), back = rid();
-    return `<div class="bg-scene" aria-hidden="true">
-    <svg class="bg-scene-clouds" viewBox="0 0 100 60" aria-hidden="true">
+    // «Румяна» — нежная сладкая сцена. Сзади вперёд: румяная дымка (в самом фоне,
+    // BACKGROUNDS.blush) → облака-«сахарная вата» (цельные силуэты, не стопка
+    // эллипсов) → парящие сердечки разного размера, два размытых на переднем плане →
+    // искры → «горизонт»: мягкий холм и ажурная кромка-«зубчики» с сердечками на земле.
+    const hg = rid(), cf = rid(), cl = rid(), cblur = rid(), hf = rid(), hn = rid();
+    const defs = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="${hg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9C3D3"/><stop offset="1" stop-color="#E98BAA"/></linearGradient></defs></svg>`;
+    const drift = h => h.replace('class="bg-scene-dot"', 'class="bg-scene-dot scene-drift"');
+    const HEART = 'M5 8.8C1.1 6.1 .7 3.2 2.8 2C4 1.3 4.8 2 5 2.9C5.2 2 6 1.3 7.2 2C9.3 3.2 8.9 6.1 5 8.8Z';
+    const heartInner = (rot,o,bl) => `<g transform="rotate(${rot} 5 5)" opacity="${o}"${bl ? ` style="filter:blur(${bl}px)"` : ''}><path d="${HEART}" fill="url(#${hg})" stroke="#D96F92" stroke-opacity=".35" stroke-width=".15"/><ellipse cx="3.4" cy="3.3" rx=".9" ry=".55" fill="#fff" opacity=".6" transform="rotate(-30 3.4 3.3)"/></g>`;
+    const heart = (x,y,size,rot,o,bl) => drift(dot(x,y,size,heartInner(rot,o,bl)));
+    const cloud = (x,y,s,o,g) => `<g transform="translate(${x} ${y}) scale(${s})" opacity="${o}" filter="url(#${cblur})"><g fill="url(#${g})"><rect x="-15" y="-1" width="30" height="7" rx="3.5"/><circle cx="-7" cy="-1" r="5.5"/><circle cx="2" cy="-4" r="8"/><circle cx="11" cy="0" r="5"/></g></g>`;
+    const clouds = `<svg class="bg-scene-clouds" viewBox="0 0 100 60" aria-hidden="true">
       <defs>
-        <radialGradient id="${front}" cx="38%" cy="32%" r="75%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#F6DCE6"/></radialGradient>
-        <radialGradient id="${back}" cx="38%" cy="32%" r="75%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#F0C9D6"/></radialGradient>
+        <linearGradient id="${cf}" gradientUnits="userSpaceOnUse" x1="0" y1="-12" x2="0" y2="6"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".5" stop-color="#FDEFF4"/><stop offset="1" stop-color="#F3D3E1"/></linearGradient>
+        <linearGradient id="${cl}" gradientUnits="userSpaceOnUse" x1="0" y1="-12" x2="0" y2="6"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".5" stop-color="#F6EEF9"/><stop offset="1" stop-color="#E4D8F0"/></linearGradient>
+        <filter id="${cblur}" x="-25%" y="-40%" width="150%" height="190%"><feGaussianBlur stdDeviation=".7"/></filter>
       </defs>
-      <g fill="url(#${back})" opacity=".4"><ellipse cx="76" cy="14" rx="13" ry="7"/><ellipse cx="86" cy="11" rx="9" ry="6"/><ellipse cx="66" cy="17" rx="8" ry="6"/></g>
-      <g fill="url(#${front})" opacity=".65"><ellipse cx="20" cy="30" rx="16" ry="9"/><ellipse cx="32" cy="26" rx="11" ry="8"/><ellipse cx="10" cy="34" rx="10" ry="7"/></g>
-    </svg>
-    <svg class="bg-scene-strip" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="20" x2="300" y2="20" stroke="#9B4E5C" stroke-width="1.4" opacity=".32"/></svg>
+      ${cloud(80,14,1,.6,cl)}${cloud(22,25,1.3,.8,cf)}${cloud(52,7,.6,.45,cf)}
+    </svg>`;
+    let scallop = 'M0,36';
+    for(let x=0;x<300;x+=20) scallop += ` Q${x+10},29 ${x+20},36`;
+    const groundHeart = (x,y,size,rot,o) => dot(x,y,size,heartInner(rot,o,0));
+    const horizon = `<div class="bg-scene-horizon">
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hf}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0D3E3" stop-opacity=".6"/><stop offset="1" stop-color="#EBC8DC" stop-opacity=".9"/></linearGradient></defs><path d="M0,28 Q40,18 90,25 Q140,31 190,20 Q240,12 300,22 L300,50 L0,50Z" fill="url(#${hf})"/></svg>
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hn}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8D0DB" stop-opacity=".97"/><stop offset="1" stop-color="#F0B7C7" stop-opacity=".98"/></linearGradient></defs><path d="${scallop} L300,50 L0,50Z" fill="url(#${hn})"/><path d="${scallop}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".6"/></svg>
+      ${groundHeart(14,86,2.2,-15,.85)}${groundHeart(30,92,1.8,12,.8)}${groundHeart(52,88,2.4,-8,.85)}${groundHeart(70,92,1.8,18,.8)}${groundHeart(86,86,2.2,-12,.85)}
+    </div>`;
+    return `<div class="bg-scene bg-scene--blush" aria-hidden="true">
+    ${defs}
+    ${clouds}
+    ${horizon}
+    ${heart(14,40,4.2,-18,.85)}${heart(86,36,3.6,14,.8)}${heart(24,62,3,22,.75)}${heart(78,66,4,-14,.8)}${heart(40,14,2.6,10,.7)}${heart(62,9,2.4,-20,.65)}
+    ${heart(9,76,3.2,16,.7)}${heart(93,80,2.8,-10,.7)}${heart(34,82,2.2,24,.6)}${heart(66,86,2.4,-18,.6)}${heart(48,48,1.8,8,.4)}${heart(30,36,1.6,-12,.35)}${heart(70,30,1.7,20,.38)}${heart(56,70,1.6,-8,.35)}
+    ${heart(6,54,6.2,12,.5,.8)}${heart(96,22,5.6,-16,.5,.8)}
+    ${dot(20,20,3,bokeh('#FFFFFF',.55,3.2))}${dot(74,52,4,bokeh('#F6B6CA',.4,3.2))}${dot(52,30,2.4,bokeh('#FFFFFF',.45,3.2))}${dot(88,12,3.4,bokeh('#F6B6CA',.4,3.2))}${dot(36,70,3.2,bokeh('#FFFFFF',.45,3.2))}
+    ${twinkle(dot(32,26,2.4,star('#FFFFFF','.95',true)),4,0)}${twinkle(dot(66,40,2,star('#F2C879','.85',true)),5,1.2)}${twinkle(dot(46,58,1.8,star('#FFFFFF','.9',true)),3.6,.5)}${twinkle(dot(82,22,1.8,star('#F2C879','.8',true)),4.6,2)}
   </div>`;
   }
   // cream — честно нейтральный дефолт, без декора. Раньше тут был мягкий
