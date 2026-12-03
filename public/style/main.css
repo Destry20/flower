@@ -1433,7 +1433,7 @@ input[type=date], input[type=time]{
    (ровно так это и выглядело до правки: и на "Ночи", и на "Закате" был один
    кружок в правом верхнем углу). Закатное солнце давно закатывается ЗА
    горизонт, а не висит в небе, поэтому и место у него другое. */
-.bg-scene-sun{position:absolute; left:50%; bottom:6%; width:24%; transform:translateX(-50%);}
+.bg-scene-sun{position:absolute; left:50%; bottom:-6%; width:24%; transform:translateX(-50%);}
 .bg-scene-branch{position:absolute; top:0; right:0; width:38%;}
 /* Та же ветка, но слева и зеркально (scaleX) — не переписывая координаты
    вручную. Нужна для того, чтобы у соседних по смыслу фонов (сакура/шалфей
@@ -1892,36 +1892,25 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
    снежинки по верхней кромке экрана выглядели бы просто мусором. */
 @media (prefers-reduced-motion:reduce){ .snowfall{ display:none; } }
 
-/* ====================== СЦЕНЫ ФОНОВ («Новый год», «Ночь», «Зима») ======================
-   Сами сцены рисует bgSceneSvg() в main.js; здесь — то, что удобнее CSS:
-   свечения (::before у слоя сцены — под всем остальным в нём), мерцание звёзд и
-   приглушение снежинок у открытой открытки.
+/* ====================== СЦЕНЫ ФОНОВ («Новый год», «Ночь», «Зима», «Сакура», «Закат») ======================
+   Сами сцены рисует bgSceneSvg() в main.js; здесь — то, что удобнее CSS: мерцание звёзд,
+   приглушение снежинок и лепестков у открытой открытки, «горизонт» (холмы и солнце).
    НЕ часть сезонного блока html.ny выше: фоны остаются в списке и после праздников
    (id хранится в уже отправленных ссылках), так что эти правила — постоянные,
    при уборке новогоднего оформления их не удалять.
-   Сцена с ::before встречается и в превью конструктора (.preview-hero), и на
-   карточках-примерах, поэтому правила не привязаны к .view-stage. */
-/* «Новый год» — холодное свечение за центром: без него фон — плоский градиент. */
-.bg-scene--newyear::before{
-  content:''; position:absolute; left:50%; top:42%; width:130%; aspect-ratio:1 / .8;
-  transform:translate(-50%,-50%);
-  background:radial-gradient(ellipse at center, rgba(125,178,240,.26), rgba(125,178,240,.08) 45%, transparent 68%);
-}
-/* «Ночь» — лиловое свечение у горизонта (за горами) и слабое сияние в центре неба. */
-.bg-scene--night::before{
-  content:''; position:absolute; inset:0;
-  background:
-    radial-gradient(ellipse 90% 30% at 50% 100%, rgba(150,125,215,.34), transparent 72%),
-    radial-gradient(ellipse 60% 40% at 50% 38%, rgba(120,110,200,.14), transparent 70%);
-}
-/* «Зима» — «морозное окно» по верхним углам и тёплый рассвет у горизонта: холодная
-   палитра без единого тёплого пятна читалась бы мёртвой. */
-.bg-scene--snow::before{
-  content:''; position:absolute; inset:0;
-  background:
-    radial-gradient(circle at 0% 0%, rgba(255,255,255,.95), rgba(255,255,255,0) 34%),
-    radial-gradient(circle at 100% 0%, rgba(255,255,255,.85), rgba(255,255,255,0) 30%),
-    radial-gradient(ellipse 80% 26% at 50% 100%, rgba(255,214,170,.38), rgba(255,214,170,0) 70%);
+   Светлые/цветные пятна сцен (свечение луны, иней, дымка, рассвет) здесь НЕ живут —
+   они вшиты в сам фон (BACKGROUNDS[].css в main.js). Как слой сцены (::before) они
+   упирались бы в край .preview-hero (он меньше всей сцены превью) и читались бы
+   прямоугольником на фоне. */
+/* В превью конструктора слой сцены (.preview-hero) меньше всего фона превью, и всё, что упирается
+   в его край (холмы, горы, облака, лучи), давало видимые ступеньки/прямоугольник. Края смягчаем
+   маской: сцена плавно растворяется в фоне. У открытки у получателя сцена на весь экран — там
+   маски нет. */
+.preview-hero .bg-scene{
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(180deg, transparent, #000 4%, #000 94%, transparent);
+  -webkit-mask-composite:source-in;
+          mask-image:linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(180deg, transparent, #000 4%, #000 94%, transparent);
+          mask-composite:intersect;
 }
 /* Мерцание звёзд «Ночи» (класс и --tw/--twd ставит twinkle() в main.js). */
 .bg-twinkle{ animation:bg-twinkle var(--tw,4s) ease-in-out var(--twd,0s) infinite; }
@@ -1931,5 +1920,26 @@ html.ny .view-stage.stage-dark .view-ny-greeting{ color:#F3EEE3; }
    на телефоне они ложатся на строки пожелания. Только снежинки (.scene-flake):
    звёзды, боке и ёлки остаются как есть — когда приглушались все точки сцены
    подряд, золотые звёзды становились грязно-серыми. */
-.bg-scene .scene-flake{ transition:opacity .8s ease; }
-.view-stage.is-open .bg-scene .scene-flake{ opacity:.55; }
+.bg-scene .scene-flake, .bg-scene .scene-drift{ transition:opacity .8s ease; }
+.view-stage.is-open .bg-scene .scene-flake, .view-stage.is-open .bg-scene .scene-drift{ opacity:.55; }
+/* «Сакура» и «Закат» — общий «горизонт»: блок снизу, высота которого задана ШИРИНОЙ
+   сцены (aspect-ratio), а не высотой. Открытка у получателя на телефоне вытянута
+   вверх; если холмы и солнце считать от высоты, их взаимное положение плывёт.
+   Внутри блока проценты считаются от него самого, поэтому всё масштабируется вместе. */
+.bg-scene-horizon{ position:absolute; left:0; right:0; bottom:0; aspect-ratio:300 / 50; }
+.bg-scene-hill{ position:absolute; inset:0; width:100%; height:100%; }
+.bg-scene-branch-left--sm{ width:28%; }
+/* На «Закате» ближние холмы лежат под нижними строками (подпись у открытки, подсказка в
+   конструкторе); у серо-зелёного текста по умолчанию там контраст ниже 3:1 — берём
+   более тёмный сливовый. */
+.stage-sunset .view-footer-note,
+.stage-sunset .view-footer-note a,
+.stage-sunset .preview-note{ color:#3D2A34; }
+/* Лучи от солнца: полукруг, центр — в центре солнца (66% высоты горизонта), к краям
+   гаснет маской. Свет едва заметный — это фактура, а не «веер». */
+.bg-scene-rays{
+  position:absolute; left:50%; bottom:66%; width:170%; aspect-ratio:2 / 1; transform:translateX(-50%);
+  background:repeating-conic-gradient(from 270deg at 50% 100%, rgba(255,238,200,.12) 0deg 3deg, rgba(255,238,200,0) 3deg 9deg);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 100%, #000 0%, rgba(0,0,0,0) 70%);
+          mask-image:radial-gradient(ellipse at 50% 100%, #000 0%, rgba(0,0,0,0) 70%);
+}

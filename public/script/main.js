@@ -637,15 +637,21 @@ const BACKGROUNDS = [
   {id:'cream', label:{ru:'Кремовый',en:'Cream'}, css:'linear-gradient(180deg,#F0E4CE,#FAF3E7)'},
   {id:'blush', label:{ru:'Румяна',en:'Blush'}, css:'linear-gradient(180deg,#F6DDE2,#FBEFE9)'},
   {id:'sage', label:{ru:'Шалфей',en:'Sage'}, css:'linear-gradient(180deg,#DCE6D6,#F2F5EE)'},
-  {id:'night', label:{ru:'Ночь',en:'Night'}, css:'linear-gradient(180deg,#1B2038,#3A3159)', dark:true},
-  {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'linear-gradient(180deg,#d3e2ef,#f4f8fb)'},
+  {id:'night', label:{ru:'Ночь',en:'Night'}, css:'radial-gradient(circle clamp(90px,16vw,150px) at 86.5% 75px,rgba(201,210,255,.34),rgba(201,210,255,.24) 20%,rgba(201,210,255,.135) 40%,rgba(201,210,255,.06) 60%,rgba(201,210,255,.02) 80%,rgba(201,210,255,0)),radial-gradient(ellipse 90% 30% at 50% 100%,rgba(150,125,215,.34),rgba(150,125,215,0) 72%),radial-gradient(ellipse 60% 40% at 50% 38%,rgba(120,110,200,.14),rgba(120,110,200,0) 70%),linear-gradient(180deg,#1B2038,#3A3159)', dark:true},
+  // У «Ночи», «Нового года», «Зимы», «Сакуры» и «Заката» светлые пятна по углам/снизу (иней, дымка, рассвет) лежат
+  // прямо в фоне: как слой сцены они упирались в край .preview-hero (он меньше всей сцены
+  // превью) и читались светлым/розовым прямоугольником.
+  {id:'snow', label:{ru:'Зима',en:'Snow'}, css:'radial-gradient(circle at 0% 0%,rgba(255,255,255,.95),rgba(255,255,255,0) 34%),radial-gradient(circle at 100% 0%,rgba(255,255,255,.85),rgba(255,255,255,0) 30%),radial-gradient(ellipse 80% 26% at 50% 100%,rgba(255,214,170,.38),rgba(255,214,170,0) 70%),linear-gradient(180deg,#d3e2ef,#f4f8fb)'},
   // Новогодний фон — постоянный пункт списка, а не только на время сезона: ссылка
   // на открытку хранит id фона, и если убрать его после праздников, уже
   // отправленные открытки молча откатились бы на первый фон (см.
   // sanitizeCardData). Тёмный (dark) — текст сцены светлый, как у "Ночи".
-  {id:'newyear', label:{ru:'Новый год',en:'New Year'}, css:'linear-gradient(180deg,#15304e,#2f5078)', dark:true},
-  {id:'sakura', label:{ru:'Сакура',en:'Sakura'}, css:'linear-gradient(180deg,#F3DCEB,#FCF2F8)'},
-  {id:'sunset', label:{ru:'Закат',en:'Sunset'}, css:'linear-gradient(180deg,#EDA47A,#F8D9B4)'}
+  {id:'newyear', label:{ru:'Новый год',en:'New Year'}, css:'radial-gradient(ellipse 92% 62% at 50% 42%,rgba(125,178,240,.26),rgba(125,178,240,.08) 45%,rgba(125,178,240,0) 68%),linear-gradient(180deg,#15304e,#2f5078)', dark:true},
+  {id:'sakura', label:{ru:'Сакура',en:'Sakura'}, css:'radial-gradient(circle at 100% 0%,rgba(255,255,255,.8),rgba(255,255,255,0) 40%),radial-gradient(circle at 0% 0%,rgba(255,255,255,.5),rgba(255,255,255,0) 30%),radial-gradient(ellipse 70% 30% at 15% 100%,rgba(244,168,196,.3),rgba(244,168,196,0) 70%),linear-gradient(180deg,#F3DCEB,#FCF2F8)'},
+  // Лиловая дымка сверху неба — вторым слоем В САМОМ фоне, а не полупрозрачным слоем сцены:
+  // у слоя сцены в превью конструктора есть край (.preview-hero меньше всей сцены), и дымка
+  // читалась розовым прямоугольником на оранжевом.
+  {id:'sunset', label:{ru:'Закат',en:'Sunset'}, css:'linear-gradient(180deg,rgba(168,104,160,.24),rgba(168,104,160,0) 50%),linear-gradient(180deg,#E99A82,#F6CBA0 60%,#FBE3BE)'}
 ];
 
 // Ссылка, где всё "зашито" через base64, растёт с длиной сообщения и количеством
@@ -2392,7 +2398,7 @@ function renderCreator(){
       </div>
 
       <div class="col-preview">
-        <div class="preview-stage ${previewBg.dark?'stage-dark':''}" id="previewStage" style="background:${previewBg.css}">
+        <div class="preview-stage ${previewBg.dark?'stage-dark':''} stage-${previewBg.id}" id="previewStage" style="background:${previewBg.css}">
           <div class="preview-hero">
             ${bgSceneSvg(state.background)}
             ${previewBg.id==='cream' ? stagePatternSvg(OCCASION_ICON[occ.id], previewPatternColor, previewPatternOpacity) : ''}
@@ -2787,12 +2793,12 @@ function bgSceneSvg(bgId){
 
   if(bgId==='night'){
     // Богаче, чем «луна и пять звёзд» — слои, как у настоящей ночной открытки
-    // (сзади вперёд): горизонтное свечение (CSS, .bg-scene--night::before) →
-    // звёздная пыль → крупные мерцающие искры → луна с широким ореолом →
+    // (сзади вперёд): свечения неба и ореол луны (в самом фоне, BACKGROUNDS.night) →
+    // звёздная пыль → крупные мерцающие искры → луна (ореол — в фоне, см. BACKGROUNDS.night) →
     // падающая звезда → горы в два слоя. Серп вырезан маской (а не кругом цвета
     // фона, как раньше): с широким ореолом закрашенный «откус» был бы виден
     // тёмным диском на светлом свечении.
-    const moonBody = rid(), halo = rid(), cut = rid(), far = rid(), near = rid(), streak = rid();
+    const moonBody = rid(), cut = rid(), far = rid(), near = rid(), streak = rid();
     const S = '#F3EEE3', LAV = '#C9D2FF';
     // Звёздная пыль — детерминированно (простой генератор с фиксированным зерном):
     // рисунок одинаков при каждой отрисовке, а не «прыгает» при перерисовке.
@@ -2817,11 +2823,9 @@ function bgSceneSvg(bgId){
     ${dust}
     <svg class="bg-scene-moon" viewBox="0 0 20 20" style="overflow:visible" aria-hidden="true">
       <defs>
-        <radialGradient id="${halo}" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${LAV}" stop-opacity=".34"/><stop offset="20%" stop-color="${LAV}" stop-opacity=".24"/><stop offset="40%" stop-color="${LAV}" stop-opacity=".135"/><stop offset="60%" stop-color="${LAV}" stop-opacity=".06"/><stop offset="80%" stop-color="${LAV}" stop-opacity=".02"/><stop offset="100%" stop-color="${LAV}" stop-opacity="0"/></radialGradient>
         <radialGradient id="${moonBody}" cx="32%" cy="28%" r="75%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="${S}"/><stop offset="100%" stop-color="#DACFBB"/></radialGradient>
         <mask id="${cut}" maskUnits="userSpaceOnUse" x="-5" y="-5" width="30" height="30"><rect x="-5" y="-5" width="30" height="30" fill="#fff"/><circle cx="13" cy="8" r="8" fill="#000"/></mask>
       </defs>
-      <circle cx="10" cy="10" r="28" fill="url(#${halo})"/>
       <circle cx="10" cy="10" r="9" fill="${S}" opacity=".12" style="filter:blur(2px)"/>
       <g mask="url(#${cut})">
         <circle cx="10" cy="10" r="8" fill="url(#${moonBody})"/>
@@ -2903,38 +2907,108 @@ function bgSceneSvg(bgId){
   </div>`;
   }
   if(bgId==='sakura'){
-    // Закрашенный кружок с градиентом (было раньше) при любом оттенке
-    // читается бусиной/жемчужиной — это форма, а не цвет, дело не в
-    // подборе тона. Настоящий цветок — 5 лепестков-капель вокруг центра
-    // (petalPath, тот же примитив, что рисует розу/ромашку в flowerHead),
-    // с маленькой жёлтой серединкой, как у настоящей сакуры.
-    const blossom = (cx,cy,r,color,o) => {
-      const s = shaded(color);
-      let petals = '';
-      for(let i=0;i<5;i++){
-        petals += `<g transform="rotate(${i*72})"><path d="${petalPath(r, r*0.8)}" fill="${s.fill}" transform="translate(0,${-r*0.1})"/></g>`;
+    // Сзади вперёд: розовая дымка (CSS, .bg-scene--sakura::before) → дальний хребет в
+    // дымке и холм с опавшими лепестками (горизонт) → две цветущие ветки в верхних
+    // углах → падающие лепестки → два размытых цветка на переднем плане (глубина
+    // резкости). Цветок — пять лепестков С ВЫЕМКОЙ на кончике (главный признак
+    // сакуры), у основания лепесток темнее, посередине тычинки. Один общий
+    // градиент лепестка (по высоте самого лепестка), а не свой на каждый цветок.
+    const pg = rid(), hf = rid(), hn = rid();
+    const notch = r => `M0,0 C${(-r*.5).toFixed(2)},${(-r*.3).toFixed(2)} ${(-r*.66).toFixed(2)},${(-r*.92).toFixed(2)} ${(-r*.17).toFixed(2)},${(-r).toFixed(2)} L0,${(-r*.86).toFixed(2)} L${(r*.17).toFixed(2)},${(-r).toFixed(2)} C${(r*.66).toFixed(2)},${(-r*.92).toFixed(2)} ${(r*.5).toFixed(2)},${(-r*.3).toFixed(2)} 0,0Z`;
+    const defs = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="${pg}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#E37FA6"/><stop offset=".38" stop-color="#F3B4CB"/><stop offset=".8" stop-color="#FBE3EC"/><stop offset="1" stop-color="#FFF4F8"/></linearGradient></defs></svg>`;
+    const blossom = (cx,cy,r,rot,o) => {
+      let p = '', st = '';
+      for(let i=0;i<5;i++) p += `<path transform="rotate(${i*72})" d="${notch(r)}" fill="url(#${pg})" stroke="#D56F98" stroke-opacity=".35" stroke-width="${(r*.035).toFixed(3)}"/>`;
+      for(let i=0;i<7;i++){
+        const a = (i*51+12)*Math.PI/180, l = r*.5, x = Math.sin(a)*l, y = -Math.cos(a)*l;
+        st += `<path d="M0 0L${x.toFixed(2)} ${y.toFixed(2)}" stroke="#D9608D" stroke-width="${(r*.028).toFixed(3)}" opacity=".8"/><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(r*.05).toFixed(3)}" fill="#C23F6E"/>`;
       }
-      return `<defs>${s.defs}</defs><g transform="translate(${cx} ${cy})" opacity="${o}">${petals}<circle r="${r*0.26}" fill="#F2C94C" opacity=".85"/></g>`;
+      return `<g transform="translate(${cx} ${cy}) rotate(${rot})" opacity="${o}">${p}${st}<circle r="${(r*.1).toFixed(2)}" fill="#C94F7C" opacity=".85"/></g>`;
     };
-    return `<div class="bg-scene" aria-hidden="true">
-    <svg class="bg-scene-branch" viewBox="0 0 40 40" aria-hidden="true">
-      <path d="M40,0 C32,8 25,12 17,22 M40,0 C33,4 28,5 24,8" stroke="#9B7A8A" stroke-width="1.6" fill="none" opacity=".5"/>
-      ${blossom(37,1,2.6,'#F0C9D6','.95')}${blossom(31,6,2.4,'#F0C9D6','.9')}
-      ${blossom(25,11,2.2,'#F0C9D6','.85')}${blossom(19,17,2,'#F0C9D6','.78')}
-      ${blossom(29,2,1.7,'#F6C7DB','.8')}${blossom(21,9,1.6,'#F6C7DB','.72')}
-    </svg>
-    ${dot(66,40,3.2,petal('#F0C9D6','.6'))}${dot(56,54,2.6,petal('#F0C9D6','.42'))}
+    const BARK = '#6B4A58';
+    const twig = (d,w) => `<path d="${d}" fill="none" stroke="${BARK}" stroke-width="${w}" stroke-linecap="round" opacity=".78"/>`;
+    const bud = (x,y,rot) => `<g transform="translate(${x} ${y}) rotate(${rot})"><ellipse cx="0" cy="-.9" rx=".62" ry=".95" fill="#E98DB0"/><ellipse cx="0" cy="-1.2" rx=".34" ry=".5" fill="#F6C3D6" opacity=".8"/></g>`;
+    const branchMain = `<svg class="bg-scene-branch" viewBox="0 0 40 40" aria-hidden="true">
+      ${twig('M41.5,-1 C35,6 28.5,9.5 21,17 C16.5,21.5 13.5,26.5 10.5,34',1.7)}${twig('M10.5,34 C10,35.6 9.7,36.6 9.4,37.6',.6)}
+      ${twig('M31,7.4 C29,4.2 26,2.8 22.2,3.4',.9)}${twig('M25,12.6 C27.5,15.5 28.5,19 28.2,23.6',.9)}${twig('M17.8,20.8 C14,19.6 10.2,19.8 6.2,21.4',.8)}${twig('M35.3,3.8 C37,6 38,8.5 38.3,11.5',.7)}
+      ${bud(25,3.2,-70)}${bud(28.9,18,15)}${bud(11,19.6,-80)}${bud(33.3,9.8,30)}
+      ${blossom(11.8,31,2,15,.9)}${blossom(15.2,24.4,2.5,-20,.92)}${blossom(6.2,21.4,2.3,35,.9)}${blossom(28.2,23.6,2.6,-35,.92)}
+      ${blossom(21,17,2.9,20,.95)}${blossom(38.3,11.5,2.1,55,.9)}${blossom(26.4,12,3.4,-15,.96)}${blossom(22.2,3.4,2.8,10,.94)}
+      ${blossom(31.6,7.8,3.1,35,.96)}${blossom(36.6,3.7,3.3,-10,.97)}
+    </svg>`;
+    const branchSmall = `<svg class="bg-scene-branch-left bg-scene-branch-left--sm" viewBox="0 0 40 40" aria-hidden="true">
+      ${twig('M41,0 C34,4 28,8 22,15 C18,19 15,24 13,30',1.5)}${twig('M28,7.5 C27,4 24.5,2.5 21.5,3',.8)}${twig('M20.5,17 C23,19.5 24,22.5 23.5,26',.7)}
+      ${bud(24.2,16.5,25)}
+      ${blossom(13.6,29,1.9,30,.85)}${blossom(23.5,26,2.2,-40,.85)}${blossom(16.5,21.5,2.5,10,.88)}${blossom(21.6,3.2,2.4,0,.88)}
+      ${blossom(22.5,14.6,3.1,40,.9)}${blossom(28.5,8.2,2.8,-25,.92)}${blossom(35,4.2,3,20,.93)}
+    </svg>`;
+    // Отдельный лепесток (10×10, основание внизу). bl — размытие (передний план).
+    const loose = (x,y,size,rot,o,bl,ground) => {
+      const html = dot(x,y,size,`<g transform="translate(5 8.6) rotate(${rot})" opacity="${o}"${bl ? ` style="filter:blur(${bl}px)"` : ''}><path d="${notch(7.6)}" fill="url(#${pg})" stroke="#D56F98" stroke-opacity=".3" stroke-width=".12"/></g>`);
+      return ground ? html : html.replace('class="bg-scene-dot"', 'class="bg-scene-dot scene-drift"');
+    };
+    const bokehBlossom = (x,y,size,rot,o) => dot(x,y,size,`<g style="filter:blur(.9px)">${blossom(5,5,4.2,rot,o)}</g>`).replace('class="bg-scene-dot"', 'class="bg-scene-dot scene-drift"');
+    const horizon = `<div class="bg-scene-horizon">
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hf}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8BEDD" stop-opacity=".5"/><stop offset="1" stop-color="#E8CFE2" stop-opacity=".8"/></linearGradient></defs><path d="M0,30 Q30,24 70,27 Q105,29 140,21 Q165,12 190,19 Q225,27 260,22 Q285,19 300,23 L300,50 L0,50Z" fill="url(#${hf})"/></svg>
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hn}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6CFDD" stop-opacity=".92"/><stop offset="1" stop-color="#F0BBD0" stop-opacity=".97"/></linearGradient></defs><path d="M0,38 Q60,31 120,36 Q190,42 245,34 Q275,30 300,33 L300,50 L0,50Z" fill="url(#${hn})"/></svg>
+      ${loose(12,88,1.8,75,.8,0,true)}${loose(25,80,1.5,-40,.75,0,true)}${loose(38,92,2,20,.8,0,true)}${loose(52,84,1.4,110,.7,0,true)}${loose(63,90,1.9,-65,.8,0,true)}${loose(76,82,1.6,35,.75,0,true)}${loose(88,90,2,-15,.8,0,true)}${loose(95,80,1.4,70,.7,0,true)}
+    </div>`;
+    return `<div class="bg-scene bg-scene--sakura" aria-hidden="true">
+    ${defs}
+    ${horizon}
+    ${branchSmall}
+    ${branchMain}
+    ${loose(14,38,3.4,-30,.85)}${loose(86,44,3,40,.8)}${loose(22,62,2.6,100,.75)}${loose(78,70,3.6,-70,.8)}${loose(40,15,2.4,20,.7)}${loose(60,10,2.2,-110,.65)}
+    ${loose(10,75,3,60,.7)}${loose(92,82,2.6,-20,.7)}${loose(34,84,2,140,.6)}${loose(66,90,2.2,-50,.6)}${loose(48,48,1.8,70,.4)}${loose(30,40,1.6,-10,.35)}${loose(70,36,1.7,120,.38)}
+    ${loose(8,52,5.6,15,.55,.8)}${loose(95,22,5,-35,.55,.8)}
+    ${bokehBlossom(4,93,16,25,.5)}${bokehBlossom(98,64,11,-30,.45)}
   </div>`;
   }
   if(bgId==='sunset'){
-    const sunBody = rid(), g = rid();
-    return `<div class="bg-scene" aria-hidden="true">
-    <svg class="bg-scene-sun" viewBox="0 0 20 20" style="overflow:visible" aria-hidden="true">
-      <defs><radialGradient id="${sunBody}" cx="38%" cy="34%" r="70%"><stop offset="0%" stop-color="#FFF4D9"/><stop offset="60%" stop-color="#F9E2B8"/><stop offset="100%" stop-color="#EDC488"/></radialGradient></defs>
-      <circle cx="10" cy="10" r="9" fill="#F9E2B8" opacity=".32" style="filter:blur(2.2px)"/>
-      <circle cx="10" cy="10" r="8" fill="url(#${sunBody})"/>
-    </svg>
-    ${strip(stripFade(g,'#B9583A',.4), `<path d="M0,20 Q75,10 150,18 Q225,24 300,14 L300,30 L0,30 Z" fill="url(#${g})"/>`)}
+    // Сзади вперёд: небо (фон + лиловая дымка сверху, CSS .bg-scene--sunset::before)
+    // → лучи от солнца (CSS) → вытянутые облака-полосы с розовым «подбрюшьем» →
+    // птицы → ГОРИЗОНТ: солнце с широким ореолом наполовину за дальними холмами,
+    // потом ближние холмы и кипарисы → золотая пыль и искры. Горизонт собран в
+    // одном блоке .bg-scene-horizon, размер которого задан шириной сцены (а не
+    // высотой): у открытки на телефоне сцена вытянута вверх, и когда солнце и
+    // холмы считались от высоты, солнце то висело в воздухе, то пряталось целиком.
+    const sunBody = rid(), halo = rid(), hf = rid(), hn = rid(), cblur = rid();
+    const bird = (c,o) => `<path d="M.8 5.6Q2.7 3.4 5 5.3Q7.3 3.4 9.2 5.6" fill="none" stroke="${c}" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`;
+    const cypress = c => `<path d="M5 .2C7 2.6 7.5 6.6 6.4 9.9H3.6C2.5 6.6 3 2.6 5 .2Z" fill="${c}"/>`;
+    // Дерево на холме: base — линия земли в % высоты горизонта (высота квадрата в
+    // этих единицах = size*6, потому что горизонт в 6 раз уже, чем широк).
+    const tree = (x,base,size,c) => dot(x, base - size*3 + 2, size, cypress(c));
+    const streak = (cx,cy,rx,ry,c,o) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${c}" opacity="${o}"/>`;
+    const clouds = `<svg class="bg-scene-clouds" viewBox="0 0 100 60" aria-hidden="true">
+      <defs><filter id="${cblur}" x="-10%" y="-100%" width="120%" height="300%"><feGaussianBlur stdDeviation=".55"/></filter></defs>
+      <g filter="url(#${cblur})">
+        ${streak(26,11,22,1.5,'#FFE6C9',.7)}${streak(30,13.2,17,1.1,'#E58E86',.5)}
+        ${streak(80,18,18,1.3,'#FFE6C9',.6)}${streak(76,20,13,.9,'#E58E86',.45)}
+        ${streak(14,26,13,1,'#FFE6C9',.5)}${streak(18,27.8,9,.8,'#E58E86',.4)}
+      </g>
+    </svg>`;
+    const BD = '#7B4651';
+    const horizon = `<div class="bg-scene-horizon">
+      <div class="bg-scene-rays"></div>
+      <svg class="bg-scene-sun" viewBox="0 0 20 20" style="overflow:visible" aria-hidden="true">
+        <defs>
+          <radialGradient id="${halo}" cx="10" cy="10" r="26" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFE9B8" stop-opacity=".78"/><stop offset=".25" stop-color="#FFDFA0" stop-opacity=".5"/><stop offset=".45" stop-color="#FFD0A0" stop-opacity=".26"/><stop offset=".65" stop-color="#FFC09A" stop-opacity=".1"/><stop offset=".85" stop-color="#FFC09A" stop-opacity=".03"/><stop offset="1" stop-color="#FFC09A" stop-opacity="0"/></radialGradient>
+          <radialGradient id="${sunBody}" cx="38%" cy="34%" r="70%"><stop offset="0%" stop-color="#FFF6DC"/><stop offset="60%" stop-color="#FBE3B0"/><stop offset="100%" stop-color="#F4C98A"/></radialGradient>
+        </defs>
+        <circle cx="10" cy="10" r="26" fill="url(#${halo})"/>
+        <circle cx="10" cy="10" r="8.6" fill="#FFF1CF" opacity=".35" style="filter:blur(1.2px)"/>
+        <circle cx="10" cy="10" r="8" fill="url(#${sunBody})"/>
+      </svg>
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hf}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EDB59F" stop-opacity=".92"/><stop offset="1" stop-color="#E39F8C" stop-opacity=".97"/></linearGradient></defs><path d="M0,24 Q35,14 80,20 Q120,26 165,15 Q215,6 255,16 Q282,21 300,15 L300,50 L0,50Z" fill="url(#${hf})"/></svg>
+      <svg class="bg-scene-hill" viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${hn}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E39F8C" stop-opacity=".94"/><stop offset="1" stop-color="#D78B7E" stop-opacity=".97"/></linearGradient></defs><path d="M0,38 Q50,28 105,35 Q165,43 220,32 Q265,26 300,31 L300,50 L0,50Z" fill="url(#${hn})"/></svg>
+      ${tree(8,68,5,'#B86A6C')}${tree(13,66,3.6,'#C07A78')}${tree(90,58,5.4,'#B86A6C')}${tree(95,58,3.8,'#C07A78')}
+    </div>`;
+    return `<div class="bg-scene bg-scene--sunset" aria-hidden="true">
+    ${clouds}
+    ${dot(22,31,3.2,bird(BD,.75))}${dot(27,27,2.6,bird(BD,.7))}${dot(17,35,2.2,bird(BD,.65))}${dot(30,34,1.8,bird(BD,.6))}${dot(74,22,2.8,bird(BD,.72))}${dot(79,25,2.2,bird(BD,.66))}${dot(70,26,1.8,bird(BD,.6))}
+    ${horizon}
+    ${dot(18,52,5,bokeh('#FFE9B8',.5,3.4))}${dot(82,48,4,bokeh('#FFE9B8',.45,3.4))}${dot(30,70,3,bokeh('#FFE9B8',.4,3.4))}${dot(70,66,6,bokeh('#FFE9B8',.4,3.4))}${dot(12,18,3.4,bokeh('#FFE9B8',.4,3.4))}${dot(90,12,5,bokeh('#FFE9B8',.4,3.4))}${dot(50,28,2.4,bokeh('#FFE9B8',.3,3.4))}${dot(62,80,3.2,bokeh('#FFE9B8',.4,3.4))}
+    ${twinkle(dot(36,40,2.4,star('#FFF3D6','.9',true)),4.2,0)}${twinkle(dot(64,34,2,star('#FFF3D6','.8',true)),5,1.4)}${twinkle(dot(46,60,1.8,star('#FFF3D6','.7',true)),3.6,.7)}
   </div>`;
   }
   if(bgId==='sage'){
@@ -3088,6 +3162,9 @@ function setBackground(id){
   const stage = document.getElementById('previewStage');
   stage.style.background = bg.css;
   stage.classList.toggle('stage-dark', !!bg.dark);
+  // stage-<id> — крючок для правок под конкретный фон (см. .stage-sunset в main.css)
+  BACKGROUNDS.forEach(b => stage.classList.remove('stage-'+b.id));
+  stage.classList.add('stage-'+id);
   document.querySelectorAll('#bgChips .bg-chip').forEach(c=>{c.classList.remove('active'); c.setAttribute('aria-pressed','false');});
   event.currentTarget.classList.add('active'); event.currentTarget.setAttribute('aria-pressed','true');
   // Точечное обновление, как и остальное в этой функции (не renderCreator()
@@ -4010,7 +4087,7 @@ function renderViewer(encodedData){
   const festive = nyCardFestive(data.occasion);
   const snow = data.snow && snowAllowed(data.occasion); // снег — выбор отправителя, см. toggleSnow
   document.getElementById('app').innerHTML = `
-    <div class="view-stage ${bg.dark?'stage-dark':''}" style="background:${bg.css}">
+    <div class="view-stage ${bg.dark?'stage-dark':''} stage-${bg.id}" style="background:${bg.css}">
       ${bgSceneSvg(bg.id)}
       ${snow ? snowfallHtml(false) : ''}
       <div class="view-card">
