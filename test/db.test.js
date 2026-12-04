@@ -132,6 +132,23 @@ test('closeGroupCard is organizer-only and blocks further signing', () => {
   assert.deepEqual(db.closeGroupCard(g.shortId, 'org-2'), { ok: false, reason: 'already_closed' });
 });
 
+test('removeGroupContribution is organizer-only, works after closing, and only removes the named signature', () => {
+  const g = db.createGroupCard({ to: 'R', userId: 'org-rm' });
+  const a = db.addGroupContribution(g.shortId, { name: 'A', message: 'one', flowerType: 'rose', flowerColor: '#f00' }).group.contributions[0];
+  db.addGroupContribution(g.shortId, { name: 'B', message: 'two', flowerType: 'rose', flowerColor: '#f00' });
+
+  assert.deepEqual(db.removeGroupContribution(g.shortId, a.id, 'someone-else'), { ok: false, reason: 'forbidden' });
+  assert.deepEqual(db.removeGroupContribution(g.shortId, a.id, null), { ok: false, reason: 'forbidden' });
+  assert.deepEqual(db.removeGroupContribution('nope', a.id, 'org-rm'), { ok: false, reason: 'not_found' });
+  assert.deepEqual(db.removeGroupContribution(g.shortId, 'no-such-id', 'org-rm'), { ok: false, reason: 'not_found' });
+  assert.equal(db.findGroupCardByShortId(g.shortId).contributions.length, 2);
+
+  db.closeGroupCard(g.shortId, 'org-rm');
+  const r = db.removeGroupContribution(g.shortId, a.id, 'org-rm');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.group.contributions.map(c => c.name), ['B']);
+});
+
 test('listGroupCardsByUser scopes to the organizer', () => {
   const mine = db.createGroupCard({ to: 'M', userId: 'org-3' });
   db.createGroupCard({ to: 'N', userId: 'org-4' });

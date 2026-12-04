@@ -133,4 +133,17 @@ router.post('/:shortId/close', requireAuth, joinLimiter, (req, res) => {
   res.json({ group: publicGroup(result.group, req) });
 });
 
+// Убрать одну подпись — только организатор (см. db.removeGroupContribution).
+// Работает и после закрытия приёма: отправленную получателю открытку
+// организатор должен мочь почистить, не удаляя её целиком.
+router.delete('/:shortId/contributions/:contributionId', requireAuth, joinLimiter, (req, res) => {
+  const result = db.removeGroupContribution(req.params.shortId, req.params.contributionId, req.user.id);
+  if(!result.ok){
+    if(result.reason === 'not_found') return res.status(404).json({ error: tServer(req, 'groupNotFound') });
+    if(result.reason === 'forbidden') return res.status(403).json({ error: tServer(req, 'groupForbidden') });
+    return res.status(400).json({ error: tServer(req, 'groupInvalid') });
+  }
+  res.json({ group: publicGroup(result.group, req) });
+});
+
 module.exports = router;

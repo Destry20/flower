@@ -214,7 +214,6 @@ const EN_STRINGS = {
   'Открыта для подписей': 'Open for signatures',
   'Открыта': 'Opened',
   'Ещё не открыта': 'Not opened yet',
-  'подписал(и)': 'signed',
   'Добавить свою подпись': 'Add your signature',
   'Ваше пожелание': 'Your message',
   'Выберите один цветок в букет': 'Pick one flower for the bouquet',
@@ -224,7 +223,30 @@ const EN_STRINGS = {
   'Скопировать ссылку-приглашение': 'Copy invite link',
   'Приём подписей завершён': 'Signatures are closed',
   'Вы организатор': 'You’re the organizer',
-  'Когда открытка будет готова, закройте приём подписей — после этого добавить строку будет уже нельзя. Управлять этой открыткой можно и позже, из своего аккаунта.': 'When the card is ready, close it for signatures — after that, no one can add another line. You can also manage this card later, from your account.',
+  // Страница групповой открытки (renderGroupPageBody): шаги организатора,
+  // подтверждение закрытия, удаление подписи, финал для получателя.
+  'Открытка создана! Осталось разослать ссылку тем, кто хочет её подписать.': 'Your card is created! Now send the link to everyone who’d like to sign it.',
+  'Разошлите ссылку участникам': 'Send the link to everyone',
+  'Каждый, у кого есть ссылка, добавит своё имя, пожелание и цветок — без регистрации.': 'Anyone with the link can add their name, a message, and a flower — no account needed.',
+  'Когда все подпишутся — закройте приём': 'When everyone has signed — close it',
+  'Закрыть можно один раз и навсегда: новые подписи принять будет нельзя, а эта же ссылка превратится в готовую открытку, которую вы отправите получателю.': 'You can close it once, for good: no new signatures can be added, and this same link turns into the finished card that you send to the recipient.',
+  'Закрыть навсегда? Нажмите ещё раз': 'Close for good? Tap again',
+  'Подписи': 'Signatures',
+  'Вы можете убрать любую подпись — например, если она не к месту.': 'You can remove any signature — for example, if it doesn’t belong.',
+  'Подпись удалена': 'Signature removed',
+  'Не удалось удалить подпись': 'Couldn’t remove the signature',
+  'Вы уже подписали эту открытку': 'You’ve already signed this card',
+  'Спасибо! Позовите ещё друзей — чем больше подписей, тем богаче букет.': 'Thank you! Invite more friends — the more signatures, the fuller the bouquet.',
+  'Добавить ещё одну подпись': 'Add another signature',
+  'Общая открытка': 'Group card',
+  'Вам общая открытка 🌿': 'A group card for you 🌿',
+  'Открытка готова — отправьте её получателю': 'The card is ready — send it to the recipient',
+  'Это та же ссылка, что вы рассылали участникам: теперь по ней открывается готовая открытка со всеми подписями.': 'This is the same link you sent to everyone: it now opens the finished card with all the signatures.',
+  'В этой открытке нет подписей': 'This card has no signatures',
+  'Собрать букет и отправить ссылкой можно бесплатно и без регистрации.': 'You can build a bouquet and send it as a link — free, no sign-up needed.',
+  'Копировать ссылку': 'Copy link',
+  'Пока нет ни одной.': 'None yet.',
+  'Чтобы подписать общую открытку, аккаунт не нужен — достаточно ссылки. А вот организатору нужно войти (это бесплатно и занимает минуту): так вы сможете сами закрыть приём подписей и вернуться к открытке с любого устройства.': 'You don’t need an account to sign a group card — the link is enough. The organizer does need to sign in (it’s free and takes a minute), so you can close signatures yourself and return to the card from any device.',
   'Закрыть приём подписей': 'Close for signatures',
   'Каждый добавляет своё имя, пожелание и один цветок — вместе они и складываются в букет выше.': 'Everyone adds their name, a message, and one flower — together they make up the bouquet above.',
   'Не удалось закрыть открытку': 'Couldn’t close the card',
@@ -1826,7 +1848,14 @@ function applyExample(id){
    JSON-LD в index.html завязан на то, что реально видно на странице, а
    SEO-лендинги (/birthday-card и т.п.) по-прежнему ведут прямо в конструктор,
    минуя эту страницу. Сам конструктор теперь живёт на #create — см. renderRoute. */
-function aboutSectionHtml(){
+// opts.group — лендинг /group-card: там ответ про регистрацию другой (подписать
+// можно без аккаунта, а вот создать общую открытку — только вошедшему, иначе
+// ему нечем было бы потом закрыть приём подписей).
+function aboutSectionHtml(opts){
+  opts = opts || {};
+  const registrationAnswer = opts.group
+    ? t('Чтобы подписать общую открытку, аккаунт не нужен — достаточно ссылки. А вот организатору нужно войти (это бесплатно и занимает минуту): так вы сможете сами закрыть приём подписей и вернуться к открытке с любого устройства.')
+    : t('Нет — собрать и отправить открытку можно без аккаунта, вся она целиком умещается в самой ссылке. Регистрация нужна только если хотите, чтобы список ваших открыток сохранялся и был доступен с любого устройства.');
   return `<div class="about-wrap" id="about" style="scroll-margin-top:24px;">
     <h2 class="about-heading">${t('О сервисе')}</h2>
     <p class="about-intro">${t('VivoRose — это простой способ отправить тёплые слова не пустым текстом, а живой открыткой: соберите букет из цветов, ленты и вазы на свой вкус, добавьте короткое послание и отправьте всё одной ссылкой. Получатель открывает её как настоящую открытку — с разворотом конверта и постепенным цветением букета, без установки приложений.')}</p>
@@ -1835,7 +1864,7 @@ function aboutSectionHtml(){
       <div class="about-faq-item">
         <div class="icon-badge" style="--panel-accent:${HOME_BADGE_ACCENTS[0]};">${badgeIconSvg('you', HOME_BADGE_ACCENTS[0])}</div>
         <h3>${t('Нужна ли регистрация')}</h3>
-        <p>${t('Нет — собрать и отправить открытку можно без аккаунта, вся она целиком умещается в самой ссылке. Регистрация нужна только если хотите, чтобы список ваших открыток сохранялся и был доступен с любого устройства.')}</p>
+        <p>${registrationAnswer}</p>
       </div>
       <div class="about-faq-item">
         <div class="icon-badge" style="--panel-accent:${HOME_BADGE_ACCENTS[1]};">${badgeIconSvg('star', HOME_BADGE_ACCENTS[1])}</div>
@@ -2563,6 +2592,7 @@ function topbarHtml(){
           </div>
           <a class="topbar-pill" href="#" onclick="event.preventDefault();closeTopbarMenu();scrollToAbout()">${badgeIconSvg('info','currentColor',16)}${t('О сервисе')}</a>
           <a class="topbar-pill" href="#mine" onclick="closeTopbarMenu()">${badgeIconSvg('envelope','currentColor',16)}${t('Мои открытки')}</a>
+          <a class="topbar-pill" href="/group-card">${badgeIconSvg('gift','currentColor',16)}${t('Собрать всей компанией')}</a>
         </div>
       </div>
       ${session.user
@@ -3709,8 +3739,13 @@ function shareLink(url){
 // Прямые ссылки в конкретные мессенджеры — обычный Web Share API (кнопка
 // "Поделиться" выше) на десктопе часто просто недоступен, а получатели
 // в основном ждут именно WhatsApp/Telegram/VK, а не системный шеринг-лист.
-function shareChannelsHtml(url){
-  const text = t('Вам открытка с букетом 🌿');
+// opts.text — своя подпись к ссылке (для групповых открыток — без имени
+// получателя в предложной конструкции, чтобы не склонять его самим),
+// opts.pin === false — убрать Pinterest: для "приглашения подписать" картинка
+// сайта вместо конкретного букета не нужна.
+function shareChannelsHtml(url, opts){
+  opts = opts || {};
+  const text = opts.text || t('Вам открытка с букетом 🌿');
   const wa = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + url);
   const tg = 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text);
   const vk = 'https://vk.com/share.php?url=' + encodeURIComponent(url) + '&title=' + encodeURIComponent(text);
@@ -3728,7 +3763,7 @@ function shareChannelsHtml(url){
     <a class="share-channel-btn wa" href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
     <a class="share-channel-btn tg" href="${tg}" target="_blank" rel="noopener noreferrer">Telegram</a>
     <a class="share-channel-btn vk" href="${vk}" target="_blank" rel="noopener noreferrer">${uiLang==='ru'?'ВКонтакте':'VK'}</a>
-    <a class="share-channel-btn pin" href="${pin}" target="_blank" rel="noopener noreferrer">Pinterest</a>
+    ${opts.pin === false ? '' : `<a class="share-channel-btn pin" href="${pin}" target="_blank" rel="noopener noreferrer">Pinterest</a>`}
   </div>`;
 }
 function openView(url){
@@ -3798,7 +3833,7 @@ function renderGroupLanding(){
         <button class="btn btn-primary" onclick="location.hash='group-new'">${t('Создать общую открытку')} →</button>
       </div>
 
-      ${aboutSectionHtml()}
+      ${aboutSectionHtml({ group:true })}
     </div>
     <footer class="site-footer">${footerHtml()}</footer>
   `;
@@ -3885,6 +3920,7 @@ async function createGroupCardSubmit(){
     });
     const json = await res.json();
     if(!res.ok) throw new Error(json.error || t('Не удалось создать открытку'));
+    groupJustCreated = json.group.shortId;
     history.pushState(null, '', '/group/' + json.group.shortId);
     renderRoute();
   }catch(e){
@@ -3927,58 +3963,162 @@ async function renderGroupPage(shortId){
   }
 }
 
-function renderGroupPageBody(shortId, group){
+// "3 подписи" / "1 signature" — раньше было "3 подписал(и)" (одна и та же
+// форма на любое число, читалось как заготовка текста).
+function groupCountText(n){
+  if(uiLang === 'ru') return `${n} ${pluralizeRu(n, 'подпись', 'подписи', 'подписей')}`;
+  return `${n} ${n === 1 ? 'signature' : 'signatures'}`;
+}
+// Гость не авторизован, поэтому "я уже подписывал" помним только на этом
+// устройстве — это не защита от накрутки (её держат лимиты и капча), а
+// подсказка человеку, который вернулся по той же ссылке и иначе увидел бы
+// пустую форму, как будто его подпись не сохранилась.
+function hasSignedGroup(shortId){
+  try{ return localStorage.getItem('group-signed-' + shortId) === '1'; }catch(e){ return false; }
+}
+function markSignedGroup(shortId){
+  try{ localStorage.setItem('group-signed-' + shortId, '1'); }catch(e){ /* приватный режим — не критично */ }
+}
+// shortId группы, только что созданной с этого экрана: страница организатора
+// показывает ему приветственную подсказку "осталось разослать ссылку" ровно
+// один раз, а не при каждом возврате к открытке.
+let groupJustCreated = null;
+// Организатор/подписавший, нажавший "Добавить ещё одну подпись" — иначе форму
+// скрывает пометка "вы уже подписали".
+const groupFormShown = {};
+// Последняя отрисованная группа — чтобы перерисовать страницу без запроса к
+// серверу (кнопка "Добавить ещё одну подпись").
+let groupLast = null;
+
+function groupInviteUrl(shortId){ return location.origin + '/group/' + shortId; }
+
+// Ссылка + кнопки мессенджеров. withLinkBox=false — у подписавшегося, который
+// зовёт друзей, поле со ссылкой не нужно (оно уже есть в панели организатора
+// либо человеку хватит кнопок).
+function groupShareBlockHtml(shortId, text, withLinkBox){
+  const url = groupInviteUrl(shortId);
+  return `${withLinkBox ? `<div class="link-box" style="margin-top:12px;">
+      <label for="groupLinkInput" class="sr-only">${t('Ссылка на открытку')}</label>
+      <input type="text" id="groupLinkInput" readonly value="${url}" onfocus="this.select()">
+      <button class="btn btn-primary" style="padding:9px 16px;" onclick="copyGroupInviteLink('${shortId}')">${t('Копировать')}</button>
+    </div>` : ''}
+    ${shareChannelsHtml(url, { text, pin:false })}`;
+}
+
+function groupNoteHtml(shortId, c, isOwner){
+  return `<div class="group-note">
+    <span class="group-note-dot" style="background:${esc(c.flowerColor)}"></span>
+    <div class="group-note-body">
+      <div class="group-note-msg">${esc(c.message)}</div>
+      <div class="group-note-name">— ${esc(c.name)}</div>
+    </div>
+    ${isOwner ? `<button class="group-note-remove" data-short="${esc(shortId)}" data-cid="${esc(c.id)}" onclick="removeGroupSignature(this)">${t('Удалить')}</button>` : ''}
+  </div>`;
+}
+
+function renderGroupPageBody(shortId, group, opts){
+  opts = opts || {};
   const el = document.getElementById('groupPageBody');
   if(!el) return; // ушли со страницы, пока грузился fetch
+  groupLast = { shortId, group };
+  // Перерисовка на месте (удалили подпись, подписали, развернули форму) не
+  // должна утаскивать человека к началу страницы.
+  const keepY = opts.noAnim ? window.scrollY : null;
   const occ = occasionById(group.occasion);
+  const n = group.contributions.length;
   const bouquetSvg = buildBouquetSVG({ flowers: mergeGroupFlowers(group.contributions), vase: group.vase, ribbon: occ.color }, 260);
   const bandStyle = occasionBadgeStyle(occ.color);
+  const bandHtml = `<div style="text-align:center;margin-top:8px;">
+      <div class="view-occasion-band" style="background:${bandStyle.bg};color:${bandStyle.color};">${tr(occ.stamp)}</div>
+    </div>`;
 
   if(group.closed){
+    // Закрытая открытка — это то, что получатель увидит по той же ссылке,
+    // что организатор раньше рассылал для подписей: поэтому здесь не просто
+    // список, а законченный экран (повод, расцветающий букет, подписи
+    // карточками и кнопка "создать свою").
     el.innerHTML = `
       <div class="eyebrow" style="text-align:center;display:block;">${t('вместе')}</div>
-      <div style="text-align:center;">
-        <div class="view-occasion-band" style="background:${bandStyle.bg};color:${bandStyle.color};">${tr(occ.stamp)}</div>
+      ${bandHtml}
+      <h1 style="font-size:26px;margin-top:6px;text-align:center;">${esc(group.to)}</h1>
+      <div class="view-bouquet-wrap${opts.noAnim ? ' bloom' : ''}" id="groupBloom">
+        <div class="preview-card" style="max-width:280px;margin:16px auto 0;padding:18px;">${bouquetSvg}</div>
       </div>
-      <h1 style="font-size:22px;margin-top:14px;text-align:center;">${esc(group.to)}</h1>
-      <div class="preview-card" style="max-width:260px;margin:16px auto 0;padding:18px;">${bouquetSvg}</div>
-      <p style="color:var(--ink-soft);font-size:13px;margin-top:10px;text-align:center;">${t('Приём подписей завершён')} · ${group.contributions.length} ${t('подписал(и)')}</p>
-      <div class="mine-list" style="margin-top:24px;">
-        ${group.contributions.map(c => `
-          <div class="mine-row" style="align-items:flex-start;">
-            <div class="mine-info">
-              <div class="mi-to" style="font-family:'Fraunces',serif;font-size:16px;white-space:pre-wrap;">${esc(c.message)}</div>
-              <div class="mi-date">— ${esc(c.name)}</div>
-            </div>
-          </div>`).join('') || `<p style="text-align:center;color:var(--ink-soft);">${t('Пока никто не подписал — станьте первым')}</p>`}
+      <p style="color:var(--ink-soft);font-size:13px;margin-top:10px;text-align:center;">${t('Приём подписей завершён')} · ${groupCountText(n)}</p>
+
+      ${group.isOwner ? `
+      <div class="panel" style="margin-top:22px;">
+        <span class="panel-title" style="display:block;">${t('Открытка готова — отправьте её получателю')}</span>
+        <p class="group-hint">${t('Это та же ссылка, что вы рассылали участникам: теперь по ней открывается готовая открытка со всеми подписями.')}</p>
+        ${groupShareBlockHtml(shortId, t('Вам общая открытка 🌿'), true)}
+      </div>` : ''}
+
+      <div class="group-notes reveal-stagger" style="margin-top:24px;">
+        ${n ? group.contributions.map(c => groupNoteHtml(shortId, c, group.isOwner)).join('') : `<p style="text-align:center;color:var(--ink-soft);">${t('В этой открытке нет подписей')}</p>`}
+      </div>
+
+      <div class="view-footer">
+        <button class="btn btn-primary" onclick="goCreate()">${t('Создать свою открытку')}</button>
+        <div class="view-footer-note">${t('Собрать букет и отправить ссылкой можно бесплатно и без регистрации.')}</div>
       </div>
     `;
+    if(!opts.noAnim){
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const b = document.getElementById('groupBloom');
+        if(b) b.classList.add('bloom');
+      }));
+    }
+    initScrollReveal();
+    if(keepY != null) window.scrollTo(0, keepY);
     return;
   }
 
+  const fresh = group.isOwner && groupJustCreated === shortId;
+  if(fresh) groupJustCreated = null;
+  // Имя вошедшего человека подставляем сами — он не должен печатать его заново
+  // под каждой общей открыткой; поле по-прежнему можно поменять.
+  if(!groupJoinPick.name && session.user && session.user.name) groupJoinPick.name = String(session.user.name).slice(0, 30);
+  const signed = hasSignedGroup(shortId) && !groupFormShown[shortId];
+  const inviteText = `${t('Общая открытка')}: ${group.to} 🌿`;
+
   el.innerHTML = `
     <div class="eyebrow" style="text-align:center;display:block;">${t('вместе')}</div>
-    <h1 style="font-size:24px;margin-top:8px;text-align:center;">${esc(group.to)}</h1>
+    ${bandHtml}
+    <h1 style="font-size:24px;margin-top:6px;text-align:center;">${esc(group.to)}</h1>
     <p style="color:var(--ink-soft);font-size:13px;margin-top:4px;text-align:center;">${t('Открыта для подписей')}</p>
 
-    <p style="text-align:center;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-mute);margin-top:22px;">${t('Букет')} · ${group.contributions.length} ${t('подписал(и)')}</p>
+    <p style="text-align:center;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-mute);margin-top:22px;">${t('Букет')} · ${groupCountText(n)}</p>
     <div class="preview-card" style="max-width:220px;margin:8px auto 0;padding:16px;">${bouquetSvg}</div>
     <p style="text-align:center;color:var(--ink-soft);font-size:13px;margin-top:8px;">
-      ${group.contributions.length ? group.contributions.map(c=>esc(c.name)).join(', ') : t('Пока никто не подписал — станьте первым')}
+      ${n ? group.contributions.map(c=>esc(c.name)).join(', ') : t('Пока никто не подписал — станьте первым')}
     </p>
 
     ${group.isOwner ? `
     <div class="panel" style="margin-top:24px;">
       <span class="panel-title" style="display:block;">${t('Вы организатор')}</span>
-      <p style="color:var(--ink-soft);font-size:13px;margin-top:8px;line-height:1.5;">${t('Когда открытка будет готова, закройте приём подписей — после этого добавить строку будет уже нельзя. Управлять этой открыткой можно и позже, из своего аккаунта.')}</p>
-      <button class="btn btn-ghost" style="width:100%;margin-top:14px;" id="groupCloseBtn" onclick="closeGroupCardSubmit('${shortId}')">${t('Закрыть приём подписей')}</button>
-    </div>` : ''}
-
-    <div class="panel" style="margin-top:${group.isOwner?'18':'24'}px;">
-      <button class="btn btn-ghost" style="width:100%;" onclick="copyGroupInviteLink('${shortId}')">${t('Скопировать ссылку-приглашение')}</button>
+      ${fresh ? `<div class="group-fresh">${t('Открытка создана! Осталось разослать ссылку тем, кто хочет её подписать.')}</div>` : ''}
+      <div class="group-step"><span class="group-step-num">1</span>${t('Разошлите ссылку участникам')}</div>
+      <p class="group-hint">${t('Каждый, у кого есть ссылка, добавит своё имя, пожелание и цветок — без регистрации.')}</p>
+      ${groupShareBlockHtml(shortId, inviteText, true)}
+      <div class="group-step" style="margin-top:26px;"><span class="group-step-num">2</span>${t('Когда все подпишутся — закройте приём')}</div>
+      <p class="group-hint">${t('Закрыть можно один раз и навсегда: новые подписи принять будет нельзя, а эта же ссылка превратится в готовую открытку, которую вы отправите получателю.')}</p>
+      <button class="btn btn-ghost" style="width:100%;margin-top:12px;" id="groupCloseBtn" onclick="groupCloseClick(this,'${shortId}')">${t('Закрыть приём подписей')}</button>
     </div>
-
+    ${n ? `
     <div class="panel">
+      <span class="panel-title" style="display:block;">${t('Подписи')} · ${n}</span>
+      <p class="group-hint">${t('Вы можете убрать любую подпись — например, если она не к месту.')}</p>
+      <div class="group-notes" style="margin-top:12px;">${group.contributions.map(c => groupNoteHtml(shortId, c, true)).join('')}</div>
+    </div>` : ''}` : ''}
+
+    ${signed ? `
+    <div class="panel"${group.isOwner ? '' : ' style="margin-top:24px;"'}>
+      <span class="panel-title" style="display:block;">${t('Вы уже подписали эту открытку')}</span>
+      ${group.isOwner ? '' : `<p class="group-hint">${t('Спасибо! Позовите ещё друзей — чем больше подписей, тем богаче букет.')}</p>
+      ${groupShareBlockHtml(shortId, inviteText, false)}`}
+      <button class="btn btn-ghost" style="width:100%;margin-top:14px;" onclick="showGroupJoinForm('${shortId}')">${t('Добавить ещё одну подпись')}</button>
+    </div>` : `
+    <div class="panel"${group.isOwner ? '' : ' style="margin-top:24px;"'}>
       <span class="panel-title" style="display:block;margin-bottom:6px;">${t('Добавить свою подпись')}</span>
       <p style="color:var(--ink-soft);font-size:12.5px;margin-bottom:14px;line-height:1.5;">${t('Каждый добавляет своё имя, пожелание и один цветок — вместе они и складываются в букет выше.')}</p>
       <label class="sr-only" for="groupJoinName">${t('Ваше имя')}</label>
@@ -3987,20 +4127,53 @@ function renderGroupPageBody(shortId, group){
       <textarea id="groupJoinMessage" maxlength="300" placeholder="${t('Ваше пожелание')}" style="margin-bottom:16px;">${esc(groupJoinPick.message)}</textarea>
 
       <span class="field-label">${t('Выберите один цветок в букет')}</span>
-      <div class="vase-row" id="groupFlowerTypeChips"></div>
+      <div class="vase-row flower-pick-grid" id="groupFlowerTypeChips"></div>
       <div class="swatches" id="groupFlowerColorSwatches" style="margin-top:12px;"></div>
 
       ${appConfig.turnstileSiteKey ? '<div id="groupJoinTurnstile" style="margin-top:16px;"></div>' : ''}
       <button class="btn btn-primary" style="width:100%;margin-top:18px;" id="groupJoinBtn" onclick="submitGroupJoin('${shortId}')">${t('Добавить в открытку')}</button>
       <div class="auth-error" id="groupJoinError"></div>
-    </div>
+    </div>`}
   `;
 
-  document.getElementById('groupJoinName').oninput = e => { groupJoinPick.name = e.target.value; };
-  document.getElementById('groupJoinMessage').oninput = e => { groupJoinPick.message = e.target.value; };
   groupJoinTurnstileId = null;
-  if(appConfig.turnstileSiteKey) renderTurnstile('groupJoinTurnstile').then(id => { groupJoinTurnstileId = id; });
-  renderGroupFlowerPicker(shortId);
+  if(!signed){
+    document.getElementById('groupJoinName').oninput = e => { groupJoinPick.name = e.target.value; };
+    document.getElementById('groupJoinMessage').oninput = e => { groupJoinPick.message = e.target.value; };
+    if(appConfig.turnstileSiteKey) renderTurnstile('groupJoinTurnstile').then(id => { groupJoinTurnstileId = id; });
+    renderGroupFlowerPicker(shortId);
+  }
+  if(keepY != null) window.scrollTo(0, keepY);
+}
+
+function showGroupJoinForm(shortId){
+  groupFormShown[shortId] = true;
+  if(groupLast && groupLast.shortId === shortId) renderGroupPageBody(shortId, groupLast.group, { noAnim:true });
+}
+
+// Закрытие необратимо (см. db.closeGroupCard — открыть приём заново нельзя), а
+// кнопка стоит на самой странице рядом с обычными, поэтому первый клик только
+// "взводит" её — тот же приём, что у удаления открытки (deleteMineCard).
+function groupCloseClick(btn, shortId){
+  armedClick(btn, t('Закрыть навсегда? Нажмите ещё раз'), () => closeGroupCardSubmit(shortId));
+}
+function removeGroupSignature(btn){
+  const shortId = btn.dataset.short, cid = btn.dataset.cid;
+  armedClick(btn, t('Точно?'), async () => {
+    try{
+      const res = await fetch('/api/group/' + encodeURIComponent(shortId) + '/contributions/' + encodeURIComponent(cid), {
+        method:'DELETE',
+        headers:{'X-Lang':uiLang}
+      });
+      const json = await res.json();
+      if(!res.ok) throw new Error(json.error || t('Не удалось удалить подпись'));
+      showToast(t('Подпись удалена'));
+      renderGroupPageBody(shortId, json.group, { noAnim:true });
+    }catch(e){
+      showToast(e.message);
+      resetDeleteBtn(btn, t('Удалить'));
+    }
+  });
 }
 
 async function closeGroupCardSubmit(shortId){
@@ -4015,9 +4188,10 @@ async function closeGroupCardSubmit(shortId){
     if(!res.ok) throw new Error(json.error || t('Не удалось закрыть открытку'));
     showToast(t('Приём подписей закрыт'));
     renderGroupPageBody(shortId, json.group);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }catch(e){
     showToast(e.message);
-    if(btn) btn.disabled = false;
+    if(btn){ btn.disabled = false; resetDeleteBtn(btn, t('Закрыть приём подписей')); }
   }
 }
 
@@ -4043,11 +4217,13 @@ function setGroupJoinFlowerColor(shortId, c){
 }
 
 function copyGroupInviteLink(shortId){
-  const url = location.origin + '/group/' + shortId;
+  const url = groupInviteUrl(shortId);
+  const input = document.getElementById('groupLinkInput');
+  if(input) input.select();
   if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(url).then(()=>showToast(t('Ссылка скопирована')));
+    navigator.clipboard.writeText(url).then(()=>showToast(t('Ссылка скопирована'))).catch(()=>showToast(t('Скопируйте ссылку вручную')));
   } else {
-    showToast(url);
+    showToast(input ? t('Скопируйте ссылку вручную') : url);
   }
 }
 
@@ -4071,8 +4247,10 @@ async function submitGroupJoin(shortId){
     const json = await res.json();
     if(!res.ok) throw new Error(json.error || t('Не удалось добавить подпись'));
     groupJoinPick.name = ''; groupJoinPick.message = '';
+    markSignedGroup(shortId);
+    delete groupFormShown[shortId];
     showToast(t('Спасибо! Ваша подпись добавлена.'));
-    renderGroupPageBody(shortId, json.group);
+    renderGroupPageBody(shortId, json.group, { noAnim:true });
   }catch(e){
     errEl.textContent = e.message;
   }finally{
@@ -4544,7 +4722,7 @@ async function renderMyGroupCards(){
   const wrap = document.getElementById('groupMineList');
   if(!wrap) return; // ушли со страницы, пока шёл запрос
   if(!groups.length){
-    wrap.innerHTML = `<div class="mine-empty">${t('Пока нет ни одной. Начните — ссылка «Собрать всей компанией» есть на главной.')}</div>`;
+    wrap.innerHTML = `<div class="mine-empty" style="padding-bottom:30px;">${t('Пока нет ни одной.')}<br><button class="btn btn-ghost" style="margin-top:14px;" onclick="location.hash='group-new'">${t('Собрать всей компанией')} →</button></div>`;
     return;
   }
   const dateLocale = uiLang === 'ru' ? 'ru-RU' : 'en-US';
@@ -4556,11 +4734,12 @@ async function renderMyGroupCards(){
       <div class="mine-dot" style="background:${occ.color}"></div>
       <div class="mine-info">
         <div class="mi-to">${t('Для')} ${esc(g.to)}</div>
-        <div class="mi-date">${d.toLocaleDateString(dateLocale,{day:'numeric',month:'long',year:'numeric'})} · ${status} · ${g.contributions.length} ${t('подписал(и)')}</div>
+        <div class="mi-date">${d.toLocaleDateString(dateLocale,{day:'numeric',month:'long',year:'numeric'})} · ${status} · ${groupCountText(g.contributions.length)}</div>
       </div>
       <div class="mine-actions">
         <button onclick="openGroupLink('${g.shortId}')">${t('Открыть')}</button>
-        ${!g.closed ? `<button onclick="closeGroupFromList('${g.shortId}')">${t('Закрыть приём подписей')}</button>` : ''}
+        <button onclick="copyGroupInviteLink('${g.shortId}')">${t('Копировать ссылку')}</button>
+        ${!g.closed ? `<button onclick="closeGroupFromListClick(this,'${g.shortId}')">${t('Закрыть приём подписей')}</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -4568,6 +4747,12 @@ async function renderMyGroupCards(){
 function openGroupLink(shortId){
   history.pushState(null, '', '/group/' + shortId);
   renderRoute();
+}
+// Закрытие необратимо — в списке подтверждаем на самой кнопке, как и на
+// странице открытки (см. groupCloseClick). Подпись кнопки длинная, поэтому
+// взведённое состояние — короткое "Точно?".
+function closeGroupFromListClick(btn, shortId){
+  armedClick(btn, t('Точно?'), () => closeGroupFromList(shortId));
 }
 async function closeGroupFromList(shortId){
   try{
@@ -4613,6 +4798,21 @@ function resetDeleteBtn(btn, label){
   btn.textContent = label;
   btn.classList.remove('btn-danger-confirm');
   btn.dataset.armed = '0';
+}
+// То же "взведи, потом подтверди" для остальных необратимых кнопок (закрыть
+// приём подписей, убрать подпись): первый клик меняет подпись на armedLabel и
+// красит кнопку, действие выполняется только вторым кликом в течение 4 секунд.
+function armedClick(btn, armedLabel, action){
+  if(btn.dataset.armed !== '1'){
+    const label = btn.textContent;
+    btn.dataset.armed = '1';
+    btn.textContent = armedLabel;
+    btn.classList.add('btn-danger-confirm');
+    btn._deleteArmTimer = setTimeout(() => resetDeleteBtn(btn, label), 4000);
+    return;
+  }
+  clearTimeout(btn._deleteArmTimer);
+  action();
 }
 async function deleteMineCard(id, isServer, btn){
   if(btn.dataset.armed !== '1'){

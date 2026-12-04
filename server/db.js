@@ -334,6 +334,21 @@ function addGroupContribution(shortId, { name, message, flowerType, flowerColor,
   persist();
   return { ok:true, group };
 }
+// Организатор может убрать чужую подпись (спам, неуместная шутка, дубль) — и
+// пока приём открыт, и после закрытия: открытка уходит получателю уже
+// готовой, и стереть из неё одну строку вместо удаления всей открытки важнее
+// именно там. Подписавшиеся не авторизованы, поэтому сами свои подписи убрать
+// не могут — только организатор.
+function removeGroupContribution(shortId, contributionId, userId){
+  const group = findGroupCardByShortId(shortId);
+  if(!group) return { ok:false, reason:'not_found' };
+  if(!userId || group.userId !== userId) return { ok:false, reason:'forbidden' };
+  const before = group.contributions.length;
+  group.contributions = group.contributions.filter(c => c.id !== contributionId);
+  if(group.contributions.length === before) return { ok:false, reason:'not_found' };
+  persist();
+  return { ok:true, group };
+}
 
 /* ---------------- important dates (напоминания о датах) ---------------- */
 // Список дат близких за аккаунтом ("день рождения Ани — 12 марта") — раз в
@@ -842,7 +857,7 @@ module.exports = {
   findUserByEmail, findUserById, createUser,
   setResetToken, findUserByResetTokenHash, updateUserPassword,
   listCardsByUser, createCard, deleteCard, findCardByShortId, markCardOpened,
-  createGroupCard, findGroupCardByShortId, listGroupCardsByUser, isGroupCardClosed, addGroupContribution, closeGroupCard, MAX_CONTRIBUTIONS,
+  createGroupCard, findGroupCardByShortId, listGroupCardsByUser, isGroupCardClosed, addGroupContribution, removeGroupContribution, closeGroupCard, MAX_CONTRIBUTIONS,
   listDatesByUser, countDatesByUser, createDateReminder, deleteDateReminder, listDueDateReminders, markDateReminderNotified, MAX_DATES_PER_USER,
   listGardenByUser, countGardenByUser, findGardenDuplicate, createGardenEntry, deleteGardenEntry, MAX_GARDEN_PER_USER,
   getSiteEnabled, setSiteEnabled,
