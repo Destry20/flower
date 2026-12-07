@@ -162,9 +162,20 @@ app.use(attachUser);
 // и /group/<id>) — раньше засчитывался вообще любой GET без расширения файла,
 // из-за чего боты, сканирующие /.env, /.git/config и подобное, засоряли
 // статистику и "Recent activity" в админке вперемешку с реальными визитами.
-const REAL_PAGE_RE = /^\/((c|group)\/[A-Za-z0-9]+|birthday-card|love-card|thank-you-card|virtual-bouquet|congrats-card|support-card|just-because-card|sympathy-card|group-card|blog\/?|blog\/en\/?|blog\/(en\/)?(birthday-wishes|thank-you-messages|love-messages|sympathy-messages|congrats-wishes|support-words|just-because-messages))?$/;
+const REAL_PAGE_RE = /^\/((c|group)\/[A-Za-z0-9]+|birthday-card|love-card|thank-you-card|virtual-bouquet|congrats-card|support-card|just-because-card|sympathy-card|group-card|blog\/?|blog\/en\/?)?$/;
+// Статьи блога берём из самой папки public/blog, а не из ручного списка в regex:
+// раньше новую статью приходилось дописывать сюда вручную, и две из них
+// (годовщина, выздоровление) так и остались вне статистики.
+const BLOG_ARTICLE_PATHS = new Set();
+for(const [dir, prefix] of [['blog', '/blog/'], ['blog/en', '/blog/en/']]){
+  let files = [];
+  try{ files = fs.readdirSync(path.join(PUBLIC_DIR, dir)); }catch(e){ /* папки нет — просто без статей */ }
+  for(const f of files){
+    if(f.endsWith('.html') && f !== 'index.html') BLOG_ARTICLE_PATHS.add(prefix + f.slice(0, -5));
+  }
+}
 app.use((req, res, next) => {
-  if(req.method === 'GET' && REAL_PAGE_RE.test(req.path)){
+  if(req.method === 'GET' && (REAL_PAGE_RE.test(req.path) || BLOG_ARTICLE_PATHS.has(req.path))){
     db.recordVisit(req.path, req.get('user-agent'));
   }
   next();

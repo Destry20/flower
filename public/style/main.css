@@ -1831,6 +1831,60 @@ footer.site-footer a:hover{color:var(--accent);}
    текстовым блоком одного цвета. */
 .blog-dot{width:9px; height:9px; border-radius:50%; flex:0 0 auto;}
 
+/* Шапка статьи/каталога: бренд слева, справа — "Блог", переключатель языка
+   (ведёт на ту же статью на другом языке) и кнопка в конструктор. Раньше тут был
+   один бренд: из статьи нельзя было ни вернуться в каталог, ни сменить язык. */
+.article-header{display:flex; align-items:center; justify-content:space-between; gap:12px;}
+.article-nav{display:flex; align-items:center; gap:14px; font-size:14px;}
+.article-nav a{color:var(--ink-soft); text-decoration:none; font-weight:500; white-space:nowrap;}
+.article-nav a:hover{color:var(--accent);}
+.article-nav .article-lang{border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:12.5px; font-weight:600; letter-spacing:.03em;}
+.article-nav .article-nav-cta{padding:8px 16px; font-size:13.5px; box-shadow:none; color:var(--pale);}
+.article-nav .article-nav-cta:hover{color:var(--pale);}
+@media (max-width:520px){
+  .article-header{padding-left:20px; padding-right:20px;}
+  .article-nav{gap:10px;}
+  .article-nav .article-nav-cta{padding:7px 12px; font-size:12.5px;}
+}
+
+/* Хлебные крошки "Блог › Название" над заголовком статьи (та же цепочка уходит
+   в BreadcrumbList JSON-LD). Длинное название обрезается многоточием. */
+.crumbs{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink-mute); margin:0 0 14px; min-width:0;}
+.legal-wrap .crumbs a{color:var(--ink-mute); text-decoration:none; flex:none;}
+.legal-wrap .crumbs a:hover{color:var(--accent); text-decoration:underline;}
+.crumbs-current{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;}
+
+/* "В статье:" — быстрые ссылки на разделы (blog.js строит их из h2). */
+.blog-toc{margin:18px 0 0; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px;}
+.blog-toc-label{color:var(--ink-mute); margin-right:2px;}
+.legal-wrap .blog-toc a{padding:5px 12px; border:1px solid var(--line); border-radius:999px; text-decoration:none; color:var(--ink-soft); background:var(--paper-deep); font-weight:500; transition:border-color .15s ease, color .15s ease;}
+.legal-wrap .blog-toc a:hover{border-color:var(--accent); color:var(--accent);}
+.legal-wrap h2[id]{scroll-margin-top:16px;}
+
+/* Каталог: заголовки групп и карточки статей с обложкой (миниатюра 304x160 из
+   /blog/img/thumb/). Те же карточки — в блоке "Ещё подборки слов" под статьёй. */
+.legal-wrap h2.blog-group-title{margin-top:34px; margin-bottom:0;}
+.legal-wrap h2.blog-group-title + .blog-list{margin-top:12px;}
+.blog-cards a{display:flex; align-items:center; gap:14px; padding:10px 16px 10px 10px;}
+.blog-cards img{width:132px; height:auto; aspect-ratio:1200/630; object-fit:cover; border-radius:8px; flex:none; background:var(--line);}
+.blog-card-text{min-width:0; flex:1;}
+@media (max-width:520px){
+  .blog-cards a{gap:11px; padding:9px 12px 9px 9px;}
+  .blog-cards img{width:96px;}
+  .blog-cards .blog-list-title{font-size:15px;}
+  .blog-cards .blog-list-desc{font-size:12.5px;}
+}
+
+/* FAQ под статьёй: раскрывающиеся вопросы (тот же текст отдаётся в FAQPage JSON-LD). */
+.faq-list{margin-top:12px; display:flex; flex-direction:column; gap:8px;}
+.faq-item{background:var(--paper-deep); border:1px solid var(--line); border-radius:12px; transition:border-color .15s ease;}
+.faq-item[open]{border-color:color-mix(in srgb, var(--accent) 35%, var(--line));}
+.faq-item summary{cursor:pointer; list-style:none; position:relative; padding:13px 42px 13px 16px; font-size:14.5px; font-weight:600; line-height:1.45; color:var(--ink);}
+.faq-item summary::-webkit-details-marker{display:none;}
+.faq-item summary::after{content:'+'; position:absolute; right:16px; top:50%; transform:translateY(-50%); font-size:20px; font-weight:400; line-height:1; color:var(--accent);}
+.faq-item[open] summary::after{content:'\2212';}
+.faq-item p{padding:0 16px 14px; font-size:14px; line-height:1.65;}
+
 /* ====================== НОВОГОДНЕЕ ОФОРМЛЕНИЕ ======================
    Включается классом html.ny (см. applyNewYearTheme в main.js — сам с 1
    декабря по 14 января, ?ny=1 / ?ny=0 в адресе форсируют вкл/выкл). Весь

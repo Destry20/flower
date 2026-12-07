@@ -47,7 +47,10 @@
   var OCCASION_BY_SLUG = {
     'birthday-wishes': 'birthday', 'love-messages': 'love', 'thank-you-messages': 'thanks',
     'congrats-wishes': 'congrats', 'support-words': 'sorry', 'just-because-messages': 'justbecause',
-    'sympathy-messages': 'sympathy', 'anniversary-wishes': 'love', 'get-well-wishes': 'sorry'
+    'sympathy-messages': 'sympathy', 'anniversary-wishes': 'love', 'get-well-wishes': 'sorry',
+    'new-baby-wishes': 'congrats', 'wedding-wishes': 'congrats', 'retirement-wishes': 'congrats',
+    'new-year-wishes': 'congrats', 'christmas-card-messages': 'foryou',
+    'valentines-day-messages': 'love', 'pet-loss-sympathy': 'sympathy'
   };
   var occasion = OCCASION_BY_SLUG[slug] || null;
 
@@ -124,7 +127,7 @@
   // креатив сама и однажды показала под статьёй "выздоравливайте" рекламу в
   // стиле знакомств. Читатель пришёл с чужой бедой — любая случайная реклама
   // рядом выглядит бестактно (и портит впечатление о сервисе).
-  var NO_ADS_SLUGS = ['sympathy-messages', 'support-words', 'get-well-wishes'];
+  var NO_ADS_SLUGS = ['sympathy-messages', 'support-words', 'get-well-wishes', 'pet-loss-sympathy'];
   function insertPromo(parent, beforeNode){
     if(NO_ADS_SLUGS.indexOf(slug) !== -1) return;
     var wrap = document.createElement('div');
@@ -169,10 +172,42 @@
     endCtaLink.addEventListener('click', function(){ track('blog_cta_click', { article: slug, position: 'bottom' }); });
   }
 
+  // "В статье:" — быстрые ссылки на разделы сразу под вступлением. Строится из
+  // h2 самой страницы (без блока "ещё подборки"), поэтому новым статьям ничего
+  // дописывать не нужно; id заголовков заодно дают якорные ссылки в выдаче.
+  // Только у статей со списками фраз и минимум тремя разделами.
+  function insertToc(parent, beforeNode){
+    if(!document.querySelector('.wish-list')) return;
+    var hs = Array.prototype.filter.call(document.querySelectorAll('.legal-wrap h2'), function(h){
+      return !h.classList.contains('blog-related-title');
+    });
+    if(hs.length < 3) return;
+    var nav = document.createElement('nav');
+    nav.className = 'blog-toc';
+    nav.setAttribute('aria-label', isEn ? 'In this article' : 'В статье');
+    var label = document.createElement('span');
+    label.className = 'blog-toc-label';
+    label.textContent = isEn ? 'In this article:' : 'В статье:';
+    nav.appendChild(label);
+    var used = {};
+    hs.forEach(function(h, i){
+      var id = h.id || h.textContent.toLowerCase().replace(/[^a-z0-9а-яё]+/g, '-').replace(/^-+|-+$/g, '') || ('section-' + (i + 1));
+      while(used[id]) id += '-' + (i + 1);
+      used[id] = true;
+      h.id = id;
+      var a = document.createElement('a');
+      a.href = '#' + id;
+      a.textContent = h.textContent;
+      nav.appendChild(a);
+    });
+    parent.insertBefore(nav, beforeNode);
+  }
+
   // Первый блок — после вступительного абзаца, перед первым <h2> статьи.
   var headings = document.querySelectorAll('.legal-wrap h2');
   var firstHeading = headings[0];
   if(firstHeading){
+    insertToc(firstHeading.parentNode, firstHeading);
     insertTopCta(firstHeading.parentNode, firstHeading);
     insertPromo(firstHeading.parentNode, firstHeading);
     // Блок в середине статьи — перед <h2> посередине (между подборками фраз),
