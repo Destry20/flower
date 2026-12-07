@@ -179,20 +179,6 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://vivorose.com/blog/anniversary-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/anniversary-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/en/anniversary-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/en/anniversary-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
     <loc>https://vivorose.com/blog/get-well-wishes</loc>
     <lastmod>2026-12-07</lastmod>
     <image:image><image:loc>https://vivorose.com/blog/img/get-well-wishes.jpg</image:loc></image:image>
@@ -203,48 +189,6 @@
     <loc>https://vivorose.com/blog/en/get-well-wishes</loc>
     <lastmod>2026-12-07</lastmod>
     <image:image><image:loc>https://vivorose.com/blog/img/en/get-well-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/new-baby-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/new-baby-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/en/new-baby-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/en/new-baby-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/wedding-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/wedding-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/en/wedding-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/en/wedding-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/retirement-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/retirement-wishes.jpg</image:loc></image:image>
-    <changefreq>yearly</changefreq>
-    <priority>0.6</priority>
-  </url>
-  <url>
-    <loc>https://vivorose.com/blog/en/retirement-wishes</loc>
-    <lastmod>2026-12-07</lastmod>
-    <image:image><image:loc>https://vivorose.com/blog/img/en/retirement-wishes.jpg</image:loc></image:image>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>

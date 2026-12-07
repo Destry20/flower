@@ -47,8 +47,7 @@
   var OCCASION_BY_SLUG = {
     'birthday-wishes': 'birthday', 'love-messages': 'love', 'thank-you-messages': 'thanks',
     'congrats-wishes': 'congrats', 'support-words': 'sorry', 'just-because-messages': 'justbecause',
-    'sympathy-messages': 'sympathy', 'anniversary-wishes': 'love', 'get-well-wishes': 'sorry',
-    'new-baby-wishes': 'congrats', 'wedding-wishes': 'congrats', 'retirement-wishes': 'congrats',
+    'sympathy-messages': 'sympathy', 'get-well-wishes': 'sorry',
     'new-year-wishes': 'congrats', 'christmas-card-messages': 'foryou',
     'valentines-day-messages': 'love', 'pet-loss-sympathy': 'sympathy'
   };

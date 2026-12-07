@@ -364,9 +364,6 @@ const EN_STRINGS = {
   'слова поддержки': 'words of support',
   'слова просто так': 'just-because messages',
   'слова соболезнования': 'words of sympathy',
-  'пожелания на свадьбу': 'wedding wishes',
-  'слова на рождение ребёнка': 'new baby messages',
-  'пожелания на пенсию': 'retirement messages',
   'слова для валентинки': 'Valentine\'s Day messages',
   'слова, если умер питомец': 'pet sympathy messages',
   'Открытка от всей компании': 'Group card',
@@ -1928,9 +1925,6 @@ function aboutSectionHtml(opts){
         <a href="/blog/${uiLang==='ru'?'':'en/'}support-words">${t('слова поддержки')}</a> ·
         <a href="/blog/${uiLang==='ru'?'':'en/'}just-because-messages">${t('слова просто так')}</a> ·
         <a href="/blog/${uiLang==='ru'?'':'en/'}sympathy-messages">${t('слова соболезнования')}</a> ·
-        <a href="/blog/${uiLang==='ru'?'':'en/'}wedding-wishes">${t('пожелания на свадьбу')}</a> ·
-        <a href="/blog/${uiLang==='ru'?'':'en/'}new-baby-wishes">${t('слова на рождение ребёнка')}</a> ·
-        <a href="/blog/${uiLang==='ru'?'':'en/'}retirement-wishes">${t('пожелания на пенсию')}</a> ·
         <a href="/blog/${uiLang==='ru'?'':'en/'}valentines-day-messages">${t('слова для валентинки')}</a> ·
         <a href="/blog/${uiLang==='ru'?'':'en/'}pet-loss-sympathy">${t('слова, если умер питомец')}</a> ·
         ${uiLang==='ru'
