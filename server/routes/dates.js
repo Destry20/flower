@@ -21,7 +21,7 @@ router.get('/', (req, res) => {
 router.post('/', createLimiter, (req, res) => {
   const { name, occasion, month, day, note } = req.body || {};
   const m = Number(month), d = Number(day);
-  if(typeof name !== 'string' || !name.trim() || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31){
+  if(typeof name !== 'string' || !name.trim() || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31 || d > new Date(2024, m, 0).getDate()){
     return res.status(400).json({ error: tServer(req, 'dateInvalid') });
   }
   if(db.countDatesByUser(req.user.id) >= db.MAX_DATES_PER_USER){

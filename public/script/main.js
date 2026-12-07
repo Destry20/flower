@@ -139,6 +139,24 @@ function nySnowflakeIcon(size){
   const ticks = [0, 60, 120, 180, 240, 300].map(a => `<path d="M-2.4 -6L0 -3.6L2.4 -6" transform="rotate(${a})"/>`).join('');
   return `<svg width="${size}" height="${size}" viewBox="-9 -9 18 18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;">${arms}${ticks}</svg>`;
 }
+// Имена людей пользователь вводит в именительном падеже ("Аня", "Мария
+// Ивановна"), а русские предлоги требуют склонения ("для Ани", "от Максима") —
+// автоматически склонять произвольный текст нельзя (ошибётся на редких именах
+// и на словах вроде "Мама"/"коллеги"), поэтому по-русски подставляем имя после
+// двоеточия, где именительный падеж корректен. Английскому такое не нужно.
+// Те же формулировки зеркалятся на сервере в server/i18n.js (shareTitle,
+// groupInviteTitle) — для превью ссылки в мессенджерах.
+function forLabel(name){ return uiLang === 'ru' ? `Для: ${name}` : `For ${name}`; }
+function fromLabel(name, capital){
+  if(uiLang === 'ru') return `От: ${name}`;
+  return `${capital ? 'From' : 'from'} ${name}`;
+}
+function cardTabTitle(to){ return uiLang === 'ru' ? `Открытка: ${to}` : `A card for ${to}`; }
+function shareTitleText(from){
+  return uiLang === 'ru'
+    ? `Вам открытка 🌿${from ? ' · От: ' + from : ''}`
+    : `You've got a card${from ? ' from ' + from : ''} 🌿`;
+}
 function tr(obj){
   if(obj == null) return '';
   if(typeof obj === 'string') return obj;
@@ -261,7 +279,6 @@ const EN_STRINGS = {
   'Тёплых праздников!': 'Happy holidays!',
   'Падающий снег': 'Falling snow',
   'Мягкий снегопад на фоне открытки, когда её откроют': 'A soft snowfall behind the card when it is opened',
-  'От': 'From',
   'Убрать из сада': 'Remove from garden',
   'Здесь появятся открытки, которые вам пришлют — откройте любую и нажмите «Сохранить в свой сад».': 'Cards people send you will show up here — open any one and tap "Save to my garden".',
   'Эта открытка уже у вас в саду': 'This card is already in your garden',
@@ -322,8 +339,8 @@ const EN_STRINGS = {
   'VivoRose — это простой способ отправить тёплые слова не пустым текстом, а живой открыткой: соберите букет из цветов, ленты и вазы на свой вкус, добавьте короткое послание и отправьте всё одной ссылкой. Получатель открывает её как настоящую открытку — с разворотом конверта и постепенным цветением букета, без установки приложений.':
     'VivoRose is a simple way to send warm words not as plain text, but as a living card: build a bouquet from flowers, a ribbon and a vase to your taste, add a short message, and send it all as a single link. The recipient opens it like a real card — with an unfolding envelope and the bouquet blooming into view, no app install required.',
   'Нужна ли регистрация': 'Do I need to register',
-  'Нет — собрать и отправить открытку можно без аккаунта, вся она целиком умещается в самой ссылке. Регистрация нужна только если хотите, чтобы список ваших открыток сохранялся и был доступен с любого устройства.':
-    'No — you can build and send a card without an account, the whole card fits inside the link itself. An account is only useful if you want your list of cards saved and available from any device.',
+  'Нет — собрать и отправить открытку можно без аккаунта: вы получите ссылку, по которой её откроет получатель. Регистрация нужна, если хотите, чтобы открытки сохранялись за вами без срока и были доступны с любого устройства.':
+    'No — you can build and send a card without an account: you get a link that the recipient opens. An account is only needed if you want your cards saved for good and available from any device.',
   'Это бесплатно?': 'Is it free?',
   'Да, полностью. Все цветы, вазы, ленты, конверты и фоны доступны бесплатно — сервис существует за счёт показа рекламных баннеров, а не платных подписок.':
     'Yes, completely. All flowers, vases, ribbons, envelopes and backgrounds are free — the service runs on ad banners, not paid subscriptions.',
@@ -424,12 +441,12 @@ const EN_STRINGS = {
   'новое': 'new',
   'никогда не забыть': 'never forget',
   'Важные даты близких': 'Important dates for people you care about',
-  'Добавьте дни рождения и другие даты — за пару дней пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом.':
-    'Add birthdays and other dates — a few days before, we\'ll email you a direct link into the builder, already filled in with the name and occasion.',
+  'Добавьте дни рождения и другие даты — за 3 дня до даты пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом.':
+    'Add birthdays and other dates — 3 days before the date, we\'ll email you a direct link into the builder, already filled in with the name and occasion.',
   'Новая дата': 'New date',
   'Дата': 'Date',
-  'Год значения не имеет — год рождения знать не нужно, напомним в тот же день каждый год':
-    'The year doesn\'t matter — you don\'t need to know a birth year, we\'ll remind you on the same day every year',
+  'Год указывать не нужно — напоминание будет приходить каждый год, за 3 дня до даты':
+    'No year needed — we\'ll remind you every year, 3 days before the date',
   'Добавить дату': 'Add date',
   'Пока ни одной даты. Добавьте первую выше — и мы напомним, когда будет пора собирать открытку.':
     'No dates yet. Add your first one above, and we\'ll remind you when it\'s time to build a card.',
@@ -437,6 +454,14 @@ const EN_STRINGS = {
   'через': 'in',
   'Введите имя': 'Enter a name',
   'Выберите дату': 'Pick a date',
+  'Показать QR-код': 'Show QR code',
+  'Страница не найдена': 'Page not found',
+  'Такой страницы нет': 'There’s no such page',
+  'Возможно, ссылка обрезалась при пересылке или страницу уже убрали. Можно вернуться на главную или сразу собрать открытку.': 'The link may have been cut off when it was forwarded, or the page was removed. You can go back to the homepage or build a card right away.',
+  'На главную': 'Back to the homepage',
+  'День': 'Day',
+  'Месяц': 'Month',
+  'В этом месяце нет такого числа': 'That month doesn’t have this day',
   'Не удалось добавить дату': 'Could not add the date',
   'Дата добавлена': 'Date added',
   'Не удалось удалить дату': 'Could not delete the date',
@@ -447,8 +472,8 @@ const EN_STRINGS = {
   'необязательно — идея подарка, что нравится и т.п.': 'optional — a gift idea, what they like, etc.',
   'Например: любит тюльпаны, хотела книгу...': 'E.g.: loves tulips, wanted a book...',
   'Не пропустите ни одной важной даты': 'Never miss an important date again',
-  'Сохраните дни рождения близких — за пару дней пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом. Одна регистрация — и больше не забудете.':
-    'Save the birthdays of people you care about — a few days before, we\'ll email you a direct link into the builder, already filled in. One sign-up, and you\'ll never forget again.',
+  'Сохраните дни рождения близких — за 3 дня до даты пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом. Одна регистрация — и больше не забудете.':
+    'Save the birthdays of people you care about — 3 days before the date, we\'ll email you a direct link into the builder, already filled in. One sign-up, and you\'ll never forget again.',
 
   'Открытка не найдена': 'Card not found',
   'не найдено': 'not found',
@@ -500,30 +525,32 @@ const EN_STRINGS = {
   'Пароль обновлён, вы вошли в аккаунт': 'Password updated, you\'re logged in',
   'Вы вышли из аккаунта': 'You\'ve been logged out',
 
+  'Создавая аккаунт, вы принимаете <a href="#terms">условия использования</a> и <a href="#privacy">политику конфиденциальности</a>.': 'By creating an account, you accept the <a href="#terms">terms of use</a> and the <a href="#privacy">privacy policy</a>.',
+  'Не короче 8 символов': 'At least 8 characters',
   'документ': 'document',
   'Конфиденциальность': 'Privacy',
   'Условия использования': 'Terms of use',
   'Политика конфиденциальности': 'Privacy Policy',
   'Какие данные мы собираем': 'What data we collect',
-  'Email и (опционально) имя — при регистрации аккаунта. Пароль хранится не в открытом виде, а в виде хеша. IP-адрес — при регистрации и при создании открытки (в том числе гостевой, без аккаунта), для защиты от злоупотреблений: спама, флуда и дублирующихся фейковых аккаунтов. Содержимое собранных вами открыток (текст, выбор цветов и т.д.) — если вы вошли в аккаунт, чтобы список «Мои открытки» не терялся между устройствами.':
-    'Email and (optionally) name when you register an account. Passwords are stored hashed, never in plain text. Your IP address when you register or create a card (including a guest card, without an account), to help prevent abuse: spam, flooding, and duplicate fake accounts. The contents of the cards you build (text, flower choices, etc.) — only if you\'re logged in, so your "My cards" list survives across devices.',
+  'Email и (опционально) имя — при регистрации аккаунта или входе через Google. Пароль хранится не в открытом виде, а в виде хеша. IP-адрес — при регистрации и при создании открытки (в том числе гостевой, без аккаунта), для защиты от злоупотреблений: спама, флуда и дублирующихся фейковых аккаунтов. Содержимое открыток (текст, выбор цветов и т.д.): если вы вошли в аккаунт, открытки сохраняются за ним, чтобы список «Мои открытки» не терялся между устройствами. Для гостевой открытки создаётся короткая ссылка — она временно хранится на сервере без привязки к аккаунту и автоматически удаляется через 30 дней. Подписи в общих открытках (имя, пожелание и выбранный цветок) хранятся вместе с открыткой. Если вы добавляете «Важные даты», мы храним имя, дату и заметку, чтобы прислать напоминание на ваш email.':
+    'Email and (optionally) name when you register an account or sign in with Google. Passwords are stored hashed, never in plain text. Your IP address when you register or create a card (including a guest card, without an account), to help prevent abuse: spam, flooding, and duplicate fake accounts. Card contents (text, flower choices, etc.): if you\'re logged in, cards are saved to your account so your "My cards" list survives across devices. A guest card gets a short link and is stored on our server for a limited time, not tied to any account, and is deleted automatically after 30 days. Signatures on group cards (name, message and chosen flower) are stored with the card. If you add "Important dates", we store the name, date and note so we can email you a reminder.',
   'Как используются данные': 'How the data is used',
-  'Для входа в аккаунт и отображения ваших открыток. Мы не продаём и не передаём email третьим лицам, кроме случаев, предусмотренных законом.':
-    'To log you in and show your cards. We don\'t sell or share your email with third parties except where required by law.',
+  'Для входа в аккаунт, отображения ваших открыток и отправки напоминаний, о которых вы просили. Мы не продаём и не передаём email третьим лицам, кроме случаев, предусмотренных законом. Чтобы защитить сайт от спама и мошенничества, тексты открыток и подписей автоматически проверяются на ссылки, телефоны, адреса криптокошельков и угрозы; отмеченные таким образом открытки может просмотреть администратор. Для защиты от ботов сайт работает через Cloudflare (в том числе капча Turnstile): Cloudflare видит ваш IP-адрес и технические данные браузера при открытии сайта.':
+    'To log you in, show your cards and send the reminders you asked for. We don\'t sell or share your email with third parties except where required by law. To protect the site from spam and fraud, the text of cards and signatures is automatically checked for links, phone numbers, crypto wallet addresses and threats; cards flagged this way may be reviewed by an administrator. To protect against bots the site runs behind Cloudflare (including the Turnstile captcha): Cloudflare sees your IP address and basic browser data when you open the site.',
   'Cookies, реклама и аналитика': 'Cookies, ads and analytics',
-  'Один cookie используется для авторизации и не служит для рекламного трекинга. Мы используем Google Analytics (GA4), чтобы понимать, как люди пользуются сайтом — сколько человек заходит, какие страницы смотрят, с какого устройства; эти данные обезличены и не связаны с вашим аккаунтом или email. Google Analytics устанавливает собственные cookies. Рекламные сети (например, Google AdSense) тоже могут устанавливать свои cookies для показа объявлений.':
-    'One cookie is used for authentication and is not used for ad tracking. We use Google Analytics (GA4) to understand how people use the site — how many visitors, which pages they view, what device they\'re on; this data is anonymized and isn\'t linked to your account or email. Google Analytics sets its own cookies. Ad networks (e.g. Google AdSense) may also set their own cookies to serve ads.',
+  'Один cookie используется для авторизации и не служит для рекламного трекинга. Мы используем Google Analytics (GA4), чтобы понимать, как люди пользуются сайтом — сколько человек заходит, какие страницы смотрят, с какого устройства; эти данные обезличены и не связаны с вашим аккаунтом или email. Google Analytics устанавливает собственные cookies и связан с нашим рекламным аккаунтом Google Ads, поэтому Google может использовать данные о посещениях для оценки рекламных кампаний и показа объявлений в рамках ремаркетинга; отключить персонализированную рекламу можно в настройках рекламы Google. На страницах блога могут показываться баннеры сторонней рекламной сети (Adsterra), которая тоже может устанавливать свои cookies.':
+    'One cookie is used for authentication and is not used for ad tracking. We use Google Analytics (GA4) to understand how people use the site — how many visitors, which pages they view, what device they\'re on; this data is anonymized and isn\'t linked to your account or email. Google Analytics sets its own cookies and is linked to our Google Ads account, so Google may use visit data to measure ad campaigns and to show ads as part of remarketing; you can turn off personalized ads in your Google ad settings. Blog pages may show banners from a third-party ad network (Adsterra), which may also set its own cookies.',
   'Удаление данных': 'Deleting your data',
-  'Вы можете удалить любую открытку из списка «Мои открытки». Чтобы удалить аккаунт целиком, напишите на': 'You can delete any card from your "My cards" list. To delete your whole account, email',
+  'Вы можете удалить любую открытку из списка «Мои открытки», а организатор общей открытки — убрать из неё любую подпись. Чтобы удалить аккаунт целиком или свою подпись из чужой общей открытки, напишите на': 'You can delete any card from your "My cards" list, and the organizer of a group card can remove any signature from it. To delete your whole account, or your own signature from someone else\'s group card, email',
   'Сервис': 'The service',
   'позволяет собрать виртуальный букет-открытку и отправить её ссылкой. Все цветы, вазы, конверты и фоны бесплатны. Сервис поддерживается показом рекламных баннеров.':
     'lets you build a virtual bouquet card and send it as a link. All flowers, vases, envelopes and backgrounds are free. The service is supported by ad banners.',
   'Реклама на сайте': 'Advertising',
-  'На страницах сайта могут показываться рекламные объявления от сторонних рекламных сетей (например, Google AdSense, Яндекс.Директ). Мы не отвечаем за содержание конкретных объявлений — их подбирает рекламная сеть.':
-    'Pages on this site may show ads from third-party ad networks (e.g. Google AdSense, Yandex.Direct). We are not responsible for the content of individual ads — they are selected by the ad network.',
+  'На страницах сайта могут показываться рекламные объявления от сторонних рекламных сетей (например, Adsterra). Мы не отвечаем за содержание конкретных объявлений — их подбирает рекламная сеть.':
+    'Pages on this site may show ads from third-party ad networks (e.g. Adsterra). We are not responsible for the content of individual ads — they are selected by the ad network.',
   'Ответственность': 'Responsibility',
-  'Вы несёте ответственность за содержание текста, который добавляете в открытку. Запрещено использовать сервис для рассылки незаконного, оскорбительного или спам-контента.':
-    'You are responsible for the content of the text you add to a card. Using the service to send unlawful, abusive, or spam content is prohibited.',
+  'Вы несёте ответственность за содержание текста, который добавляете в открытку или оставляете подписью в общей открытке. Запрещено использовать сервис для рассылки незаконного, оскорбительного, мошеннического или спам-контента — в том числе рекламных ссылок, навязчивых контактов и угроз. Мы можем удалить открытку или подпись, нарушающую эти правила, без предупреждения.':
+    'You are responsible for the content of the text you add to a card or leave as a signature on a group card. Using the service to send unlawful, abusive, fraudulent or spam content is prohibited — including advertising links, unsolicited contact details and threats. We may remove a card or signature that breaks these rules without notice.',
   'Изменения': 'Changes',
   'Мы можем обновлять эти условия; актуальная версия всегда доступна на этой странице.': 'We may update these terms; the current version is always available on this page.',
 
@@ -547,15 +574,11 @@ const EN_STRINGS = {
   'Копия также сохранена в разделе «Мои открытки» вашего аккаунта.': 'A copy has also been saved to the "My cards" section of your account.',
   'Войдите в аккаунт, чтобы копия сохранялась и не терялась при очистке браузера.': 'Log in so a copy is saved and doesn\'t get lost when you clear your browser.',
   'Вам открытка с букетом 🌿': 'You\'ve got a card with a bouquet 🌿',
-  'Открытка для': 'A card for',
   'Открытка': 'Card',
-  'Вам открытка от': 'You\'ve got a card from',
-  'кого-то особенного': 'someone special',
   'Нажмите, чтобы открыть букет и пожелание.': 'Tap to open the bouquet and the message.',
   'Откроется': 'Opens on',
   'в': 'at',
   'Открыть открытку': 'Open the card',
-  'от': 'from',
   'Этот список хранится только в браузере на этом устройстве и пропадёт при очистке кэша.': 'This list is only stored in this browser on this device and will be lost if you clear your cache.',
   'Войдите': 'Log in',
   'чтобы открытки сохранялись за вами навсегда.': 'so your cards are saved to you for good.',
@@ -1855,7 +1878,7 @@ function aboutSectionHtml(opts){
   opts = opts || {};
   const registrationAnswer = opts.group
     ? t('Чтобы подписать общую открытку, аккаунт не нужен — достаточно ссылки. А вот организатору нужно войти (это бесплатно и занимает минуту): так вы сможете сами закрыть приём подписей и вернуться к открытке с любого устройства.')
-    : t('Нет — собрать и отправить открытку можно без аккаунта, вся она целиком умещается в самой ссылке. Регистрация нужна только если хотите, чтобы список ваших открыток сохранялся и был доступен с любого устройства.');
+    : t('Нет — собрать и отправить открытку можно без аккаунта: вы получите ссылку, по которой её откроет получатель. Регистрация нужна, если хотите, чтобы открытки сохранялись за вами без срока и были доступны с любого устройства.');
   return `<div class="about-wrap" id="about" style="scroll-margin-top:24px;">
     <h2 class="about-heading">${t('О сервисе')}</h2>
     <p class="about-intro">${t('VivoRose — это простой способ отправить тёплые слова не пустым текстом, а живой открыткой: соберите букет из цветов, ленты и вазы на свой вкус, добавьте короткое послание и отправьте всё одной ссылкой. Получатель открывает её как настоящую открытку — с разворотом конверта и постепенным цветением букета, без установки приложений.')}</p>
@@ -2113,7 +2136,7 @@ function renderHome(){
       <div class="dates-promo-badge">${t('новое')}</div>
       <div class="dates-promo-icon">${badgeIconSvg('bell','currentColor',34)}</div>
       <h2>${t('Не пропустите ни одной важной даты')}</h2>
-      <p>${t('Сохраните дни рождения близких — за пару дней пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом. Одна регистрация — и больше не забудете.')}</p>
+      <p>${t('Сохраните дни рождения близких — за 3 дня до даты пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом. Одна регистрация — и больше не забудете.')}</p>
       <button class="btn btn-primary" onclick="location.hash='dates'">${t('Добавить дату')} →</button>
     </div>
 
@@ -3232,7 +3255,7 @@ function renderPreviewBouquet(){
 }
 function updatePreviewText(){
   const occ = occasionById(state.occasion);
-  document.getElementById('pvTo').textContent = state.to ? `${t('Для')} ${state.to}` : '';
+  document.getElementById('pvTo').textContent = state.to ? forLabel(state.to) : '';
   document.getElementById('pvText').innerHTML = esc(state.message) || `<span class="ph">${t('Текст пожелания появится здесь…')}</span>`;
   document.getElementById('pvFrom').textContent = state.from ? `— ${state.from}` : '';
   const bandStyle = occasionBadgeStyle(occ.color);
@@ -3629,6 +3652,11 @@ function renderShareScreen(url, expiresAt){
   // не истекают, поэтому для них он не передаётся.
   pingCardCreated(state.background);
   setPageTitle(t('Открытка готова'));
+  // Экран "готово" — отдельный шаг в истории: кнопка "Назад" (особенно на
+  // телефоне) возвращает в конструктор с уже собранной открыткой, а не уводит
+  // со страницы вовсе. state живёт в памяти, поэтому renderCreator() через
+  // popstate → renderRoute() показывает то же, что человек только что собрал.
+  if(!(history.state && history.state.share)) history.pushState({ share:true }, '', location.href);
   const isLong = url.length > LINK_WARN_LENGTH;
   const isShortLink = /\/c\/[A-Za-z0-9]+$/.test(url);
   const isGuestShortLink = isShortLink && !session.user;
@@ -3646,18 +3674,21 @@ function renderShareScreen(url, expiresAt){
       ${isLong ? `<div class="link-warn">${t('Ссылка получилась длинной')} (${url.length} ${t('симв.')}) — ${t('некоторые мессенджеры или SMS могут обрезать её. Если получатель не сможет открыть, попробуйте отправить QR-код ниже или сократить текст пожелания.')}</div>` : ''}
       ${isGuestShortLink ? `<div class="link-warn">${guestExpiryText(expiresAt)}</div>` : ''}
       ${shareChannelsHtml(url)}
-      <div class="qr-box" id="qrBox">
-        <div id="qrcode"></div>
-        <div class="qr-label">${t('Отсканируйте с телефона')}</div>
-      </div>
       <div class="cta-row" style="justify-content:center;flex-wrap:wrap;">
         <button class="btn btn-ghost" onclick="openView('${url}')">${t('Предпросмотреть')}</button>
         <button class="btn btn-ghost" id="shareBtn" onclick="shareLink('${url}')">${t('Поделиться')}</button>
-        <button class="btn btn-ghost" onclick="renderCreator()">${t('Редактировать')}</button>
+        <button class="btn btn-ghost" onclick="backToEditor()">${t('Редактировать')}</button>
         <button class="btn btn-ghost" onclick="location.href=location.pathname">${t('Создать ещё одну')}</button>
         ${state.occasion !== 'sympathy' ? `<button class="btn btn-ghost" onclick="downloadReminderIcs()">${t('Напомнить в следующем году')}</button>` : ''}
       </div>
       ${state.occasion !== 'sympathy' ? `<p style="font-size:12.5px;color:var(--ink-soft);margin-top:10px;text-align:center;">${t('Скачается файл-напоминание — откройте его, и он сам добавится в ваш календарь: через год в этот день придёт обычное напоминание собрать открытку снова.')}</p>` : ''}
+      <details class="qr-details" id="qrBox"${isLong ? ' open' : ''}>
+        <summary>${t('Показать QR-код')}</summary>
+        <div class="qr-box">
+          <div id="qrcode"></div>
+          <div class="qr-label">${t('Отсканируйте с телефона')}</div>
+        </div>
+      </details>
       <p style="font-size:12.5px;color:var(--ink-mute);margin-top:30px;">${shareFootnote(isShortLink, isGuestShortLink)}</p>
     </div>
   `;
@@ -3765,6 +3796,13 @@ function shareChannelsHtml(url, opts){
     <a class="share-channel-btn vk" href="${vk}" target="_blank" rel="noopener noreferrer">${uiLang==='ru'?'ВКонтакте':'VK'}</a>
     ${opts.pin === false ? '' : `<a class="share-channel-btn pin" href="${pin}" target="_blank" rel="noopener noreferrer">Pinterest</a>`}
   </div>`;
+}
+// "Редактировать" на экране "готово": если сюда пришли через pushState выше —
+// просто шаг назад по истории (так в ней не копятся лишние записи конструктора),
+// иначе — прямая перерисовка.
+function backToEditor(){
+  if(history.state && history.state.share) history.back();
+  else renderCreator();
 }
 function openView(url){
   const data = new URL(url).searchParams.get('data');
@@ -4322,8 +4360,8 @@ function renderViewer(encodedData){
 
   const occ = occasionById(data.occasion);
   const bandStyle = occasionBadgeStyle(occ.color);
-  setPageTitle(data.to ? `${t('Открытка для')} ${data.to}` : t('Открытка'));
-  setMeta(`${t('Вам открытка от')} ${data.from || t('кого-то особенного')} 🌿`, `${tr(occ.stamp)}. ${t('Нажмите, чтобы открыть букет и пожелание.')}`);
+  setPageTitle(data.to ? cardTabTitle(data.to) : t('Открытка'));
+  setMeta(shareTitleText(data.from), `${tr(occ.stamp)}. ${t('Нажмите, чтобы открыть букет и пожелание.')}`);
 
   const now = Date.now();
   const locked = data.reveal && new Date(data.reveal).getTime() > now;
@@ -4358,7 +4396,7 @@ function renderViewer(encodedData){
           <div class="view-occasion-band" style="background:${bandStyle.bg};color:${bandStyle.color}">${tr(occ.stamp)}</div>
           <div class="view-bouquet-wrap" id="viewBouquet">${buildBouquetSVG(data, 300)}</div>
           <div class="view-msg" id="viewMsg" style="${messageFontStyleAttr(data.messageFont)}">${esc(data.message)}</div>
-          <div class="view-from" id="viewFrom">${data.to ? `${t('Для')} ${esc(data.to)}` : ''}${data.to && data.from ? ' · ' : ''}${data.from ? `${t('от')} ${esc(data.from)}` : ''}</div>
+          <div class="view-from" id="viewFrom">${data.to ? esc(forLabel(data.to)) : ''}${data.to && data.from ? ' · ' : ''}${data.from ? esc(fromLabel(data.from)) : ''}</div>
           <div class="view-footer">
             ${festive ? `<p class="view-ny-greeting">${nySnowflakeIcon(15)}${t('Тёплых праздников!')}</p>` : ''}
             <button class="btn btn-primary" onclick="goCreate()">${t('Создать свою открытку')}</button>
@@ -4691,7 +4729,7 @@ async function renderMyCards(){
         return `<div class="mine-row">
           <div class="mine-dot" style="background:${occ.color}"></div>
           <div class="mine-info">
-            <div class="mi-to">${item.to ? t('Для')+' '+esc(item.to) : tr(occ.label)}</div>
+            <div class="mi-to">${item.to ? esc(forLabel(item.to)) : tr(occ.label)}</div>
             <div class="mi-date">${d.toLocaleDateString(dateLocale,{day:'numeric',month:'long',year:'numeric'})}</div>
             ${statusHtml}
           </div>
@@ -4733,7 +4771,7 @@ async function renderMyGroupCards(){
     return `<div class="mine-row">
       <div class="mine-dot" style="background:${occ.color}"></div>
       <div class="mine-info">
-        <div class="mi-to">${t('Для')} ${esc(g.to)}</div>
+        <div class="mi-to">${esc(forLabel(g.to))}</div>
         <div class="mi-date">${d.toLocaleDateString(dateLocale,{day:'numeric',month:'long',year:'numeric'})} · ${status} · ${groupCountText(g.contributions.length)}</div>
       </div>
       <div class="mine-actions">
@@ -4882,6 +4920,27 @@ function dateCountdownText(daysUntil){
   return `in ${daysUntil} ${daysUntil===1?'day':'days'}`;
 }
 
+// Выбор дня и месяца двумя списками вместо <input type="date">: нативный
+// выбор даты требует год, а он тут не нужен (напоминание ежегодное) — человеку
+// приходилось выдумывать год, и в подсказке под полем это же и объяснялось.
+function dateSelectsHtml(){
+  const locale = uiLang === 'ru' ? 'ru-RU' : 'en-US';
+  const days = Array.from({ length:31 }, (_, i) => `<option value="${i+1}">${i+1}</option>`).join('');
+  // Месяц отдельно от числа — именительный падеж ("март"), как в списке.
+  const months = Array.from({ length:12 }, (_, i) => `<option value="${i+1}">${new Date(2024, i, 1).toLocaleDateString(locale, { month:'long' })}</option>`).join('');
+  return `<div class="date-pick">
+    <select id="dateDay" aria-label="${t('День')}"><option value="">${t('День')}</option>${days}</select>
+    <select id="dateMonth" aria-label="${t('Месяц')}"><option value="">${t('Месяц')}</option>${months}</select>
+  </div>`;
+}
+// "Собрать открытку" прямо из строки даты — те же имя и повод, что подставляет
+// письмо-напоминание (см. ?to=&occasion= в bootstrap), только без почты.
+function cardForDate(btn){
+  state.to = String(btn.dataset.name || '').slice(0, 30);
+  if(OCCASIONS.some(o => o.id === btn.dataset.occasion)) state.occasion = btn.dataset.occasion;
+  goCreate();
+}
+
 function dateItemHtml(item){
   const occ = occasionById(item.occasion) || OCCASIONS[0];
   return `<div class="date-row">
@@ -4892,6 +4951,7 @@ function dateItemHtml(item){
       ${item.note ? `<div class="date-row-note">${esc(item.note)}</div>` : ''}
     </div>
     <div class="date-countdown ${dateUrgencyClass(item.daysUntil)}">${dateCountdownText(item.daysUntil)}</div>
+    <button class="date-row-make" data-name="${esc(item.name)}" data-occasion="${esc(item.occasion)}" onclick="cardForDate(this)">${t('Собрать открытку')}</button>
     <button class="date-row-remove" onclick="deleteDateReminder('${item.id}')" aria-label="${t('Удалить')}">✕</button>
   </div>`;
 }
@@ -4913,14 +4973,18 @@ async function loadDateReminders(){
 
 async function submitDateReminder(){
   const nameEl = document.getElementById('dateName');
-  const whenEl = document.getElementById('dateWhen');
+  const dayEl = document.getElementById('dateDay');
+  const monthEl = document.getElementById('dateMonth');
   const noteEl = document.getElementById('dateNote');
   const errEl = document.getElementById('dateAddError');
   const name = nameEl.value.trim();
   errEl.textContent = '';
   if(!name){ errEl.textContent = t('Введите имя'); return; }
-  if(!whenEl.value){ errEl.textContent = t('Выберите дату'); return; }
-  const [, month, day] = whenEl.value.split('-').map(Number);
+  const day = Number(dayEl.value), month = Number(monthEl.value);
+  if(!day || !month){ errEl.textContent = t('Выберите дату'); return; }
+  // 2024 — високосный: 29 февраля допустимо (напоминание для такой даты
+  // считается сервером отдельно, см. комментарий у db.js про 29 февраля).
+  if(day > new Date(2024, month, 0).getDate()){ errEl.textContent = t('В этом месяце нет такого числа'); return; }
   const btn = document.getElementById('dateAddBtn');
   btn.disabled = true;
   try{
@@ -4931,7 +4995,8 @@ async function submitDateReminder(){
     const json = await res.json();
     if(!res.ok) throw new Error(json.error || t('Не удалось добавить дату'));
     nameEl.value = '';
-    whenEl.value = '';
+    dayEl.value = '';
+    monthEl.value = '';
     noteEl.value = '';
     showToast(t('Дата добавлена'));
     loadDateReminders();
@@ -4962,15 +5027,15 @@ function renderDates(){
     <div class="wrap dates-page">
       <div class="eyebrow">${t('никогда не забыть')}</div>
       <h1 style="display:flex;align-items:center;gap:10px;">${badgeIconSvg('bell','currentColor',26)}${t('Важные даты близких')}</h1>
-      <p class="dates-intro">${t('Добавьте дни рождения и другие даты — за пару дней пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом.')}</p>
+      <p class="dates-intro">${t('Добавьте дни рождения и другие даты — за 3 дня до даты пришлём письмо с прямой ссылкой в конструктор, уже с именем и поводом.')}</p>
 
       <div class="panel dates-add-panel">
         <span class="field-label">${t('Новая дата')}</span>
         <div class="row2" style="margin-top:10px;">
           <input type="text" id="dateName" maxlength="30" placeholder="${t('Имя')}">
-          <input type="date" id="dateWhen" aria-label="${t('Дата')}">
+          ${dateSelectsHtml()}
         </div>
-        <p class="hint" style="margin-top:6px;">${t('Год значения не имеет — год рождения знать не нужно, напомним в тот же день каждый год')}</p>
+        <p class="hint" style="margin-top:6px;">${t('Год указывать не нужно — напоминание будет приходить каждый год, за 3 дня до даты')}</p>
         <span class="field-label" id="dateOccasionLabel" style="margin-top:16px;">${t('Повод')}</span>
         <div class="chip-row" id="dateOccasionChips" role="group" aria-labelledby="dateOccasionLabel"></div>
         <label class="field-label" for="dateNote" style="margin-top:16px;">${t('Заметка')} <span class="hint">${t('необязательно — идея подарка, что нравится и т.п.')}</span></label>
@@ -5056,7 +5121,7 @@ function gardenItemHtml(entry){
       <div class="garden-item-bouquet">${buildBouquetSVG(data, 150)}</div>
     </div>
     <div class="garden-item-info">
-      <div class="garden-item-from">${data.from ? `${t('От')} ${esc(data.from)}` : tr(occ.label)}</div>
+      <div class="garden-item-from">${data.from ? esc(fromLabel(data.from, true)) : tr(occ.label)}</div>
       <div class="garden-item-date">${d.toLocaleDateString(dateLocale,{day:'numeric',month:'long'})}</div>
     </div>
     <button class="garden-item-open" onclick="openCardLink('${entry.encodedData}')">${t('Открыть')}</button>
@@ -5316,6 +5381,7 @@ function renderRegister(){
       <div class="eyebrow">${t('аккаунт')}</div>
       <h1 style="font-size:26px;margin-top:8px;">${t('Регистрация')}</h1>
       <p style="color:var(--ink-soft);margin-top:8px;font-size:14px;">${authReasonText(t('Чтобы открытки сохранялись за вами и были доступны с любого устройства — без аккаунта они живут только в этом браузере. Займёт полминуты.'))}</p>
+      <p style="color:var(--ink-mute);margin-top:8px;font-size:12.5px;line-height:1.5;">${t('Создавая аккаунт, вы принимаете <a href="#terms">условия использования</a> и <a href="#privacy">политику конфиденциальности</a>.')}</p>
       ${appConfig.googleClientId ? `<div id="googleBtnRegister" class="google-btn-slot"></div><div class="auth-divider"><span>${t('или')}</span></div>` : ''}
       <form id="registerForm" class="auth-form">
         <label class="sr-only" for="regName">${t('Имя')}</label>
@@ -5324,6 +5390,7 @@ function renderRegister(){
         <input type="email" id="regEmail" placeholder="${t('Email')}" required autocomplete="username">
         <label class="sr-only" for="regPassword">${t('Пароль')}</label>
         ${passwordFieldHtml('regPassword', t('Пароль'), 'new-password')}
+        <p style="color:var(--ink-mute);font-size:12px;margin:-4px 0 0;">${t('Не короче 8 символов')}</p>
         <label class="sr-only" for="regPasswordConfirm">${t('Повторите пароль')}</label>
         ${passwordFieldHtml('regPasswordConfirm', t('Повторите пароль'), 'new-password')}
         <input type="text" id="regWebsite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;">
@@ -5481,16 +5548,16 @@ function renderPrivacy(){
       <div class="eyebrow">${t('документ')}</div>
       <h1 style="font-size:28px;margin-top:8px;">${t('Политика конфиденциальности')}</h1>
       <h2>${t('Какие данные мы собираем')}</h2>
-      <p>${t('Email и (опционально) имя — при регистрации аккаунта. Пароль хранится не в открытом виде, а в виде хеша. IP-адрес — при регистрации и при создании открытки (в том числе гостевой, без аккаунта), для защиты от злоупотреблений: спама, флуда и дублирующихся фейковых аккаунтов. Содержимое собранных вами открыток (текст, выбор цветов и т.д.) — если вы вошли в аккаунт, чтобы список «Мои открытки» не терялся между устройствами.')}</p>
+      <p>${t('Email и (опционально) имя — при регистрации аккаунта или входе через Google. Пароль хранится не в открытом виде, а в виде хеша. IP-адрес — при регистрации и при создании открытки (в том числе гостевой, без аккаунта), для защиты от злоупотреблений: спама, флуда и дублирующихся фейковых аккаунтов. Содержимое открыток (текст, выбор цветов и т.д.): если вы вошли в аккаунт, открытки сохраняются за ним, чтобы список «Мои открытки» не терялся между устройствами. Для гостевой открытки создаётся короткая ссылка — она временно хранится на сервере без привязки к аккаунту и автоматически удаляется через 30 дней. Подписи в общих открытках (имя, пожелание и выбранный цветок) хранятся вместе с открыткой. Если вы добавляете «Важные даты», мы храним имя, дату и заметку, чтобы прислать напоминание на ваш email.')}</p>
 
       <h2>${t('Как используются данные')}</h2>
-      <p>${t('Для входа в аккаунт и отображения ваших открыток. Мы не продаём и не передаём email третьим лицам, кроме случаев, предусмотренных законом.')}</p>
+      <p>${t('Для входа в аккаунт, отображения ваших открыток и отправки напоминаний, о которых вы просили. Мы не продаём и не передаём email третьим лицам, кроме случаев, предусмотренных законом. Чтобы защитить сайт от спама и мошенничества, тексты открыток и подписей автоматически проверяются на ссылки, телефоны, адреса криптокошельков и угрозы; отмеченные таким образом открытки может просмотреть администратор. Для защиты от ботов сайт работает через Cloudflare (в том числе капча Turnstile): Cloudflare видит ваш IP-адрес и технические данные браузера при открытии сайта.')}</p>
 
       <h2>${t('Cookies, реклама и аналитика')}</h2>
-      <p>${t('Один cookie используется для авторизации и не служит для рекламного трекинга. Мы используем Google Analytics (GA4), чтобы понимать, как люди пользуются сайтом — сколько человек заходит, какие страницы смотрят, с какого устройства; эти данные обезличены и не связаны с вашим аккаунтом или email. Google Analytics устанавливает собственные cookies. Рекламные сети (например, Google AdSense) тоже могут устанавливать свои cookies для показа объявлений.')}</p>
+      <p>${t('Один cookie используется для авторизации и не служит для рекламного трекинга. Мы используем Google Analytics (GA4), чтобы понимать, как люди пользуются сайтом — сколько человек заходит, какие страницы смотрят, с какого устройства; эти данные обезличены и не связаны с вашим аккаунтом или email. Google Analytics устанавливает собственные cookies и связан с нашим рекламным аккаунтом Google Ads, поэтому Google может использовать данные о посещениях для оценки рекламных кампаний и показа объявлений в рамках ремаркетинга; отключить персонализированную рекламу можно в настройках рекламы Google. На страницах блога могут показываться баннеры сторонней рекламной сети (Adsterra), которая тоже может устанавливать свои cookies.')}</p>
 
       <h2>${t('Удаление данных')}</h2>
-      <p>${t('Вы можете удалить любую открытку из списка «Мои открытки». Чтобы удалить аккаунт целиком, напишите на')} <a href="mailto:vivorosesupport@gmail.com">vivorosesupport@gmail.com</a>.</p>
+      <p>${t('Вы можете удалить любую открытку из списка «Мои открытки», а организатор общей открытки — убрать из неё любую подпись. Чтобы удалить аккаунт целиком или свою подпись из чужой общей открытки, напишите на')} <a href="mailto:vivorosesupport@gmail.com">vivorosesupport@gmail.com</a>.</p>
     </div>
     <footer class="site-footer">${footerHtml()}</footer>
   `;
@@ -5507,10 +5574,10 @@ function renderTerms(){
       <p>${BRAND} ${t('позволяет собрать виртуальный букет-открытку и отправить её ссылкой. Все цветы, вазы, конверты и фоны бесплатны. Сервис поддерживается показом рекламных баннеров.')}</p>
 
       <h2>${t('Реклама на сайте')}</h2>
-      <p>${t('На страницах сайта могут показываться рекламные объявления от сторонних рекламных сетей (например, Google AdSense, Яндекс.Директ). Мы не отвечаем за содержание конкретных объявлений — их подбирает рекламная сеть.')}</p>
+      <p>${t('На страницах сайта могут показываться рекламные объявления от сторонних рекламных сетей (например, Adsterra). Мы не отвечаем за содержание конкретных объявлений — их подбирает рекламная сеть.')}</p>
 
       <h2>${t('Ответственность')}</h2>
-      <p>${t('Вы несёте ответственность за содержание текста, который добавляете в открытку. Запрещено использовать сервис для рассылки незаконного, оскорбительного или спам-контента.')}</p>
+      <p>${t('Вы несёте ответственность за содержание текста, который добавляете в открытку или оставляете подписью в общей открытке. Запрещено использовать сервис для рассылки незаконного, оскорбительного, мошеннического или спам-контента — в том числе рекламных ссылок, навязчивых контактов и угроз. Мы можем удалить открытку или подпись, нарушающую эти правила, без предупреждения.')}</p>
 
       <h2>${t('Изменения')}</h2>
       <p>${t('Мы можем обновлять эти условия; актуальная версия всегда доступна на этой странице.')}</p>
@@ -5556,8 +5623,31 @@ function renderRoute(){
   // не renderCreator), поэтому у него свой рендер, а не seoLanding().
   if(location.pathname === '/group-card') return renderGroupLanding();
   if(seoLanding()) return renderCreator();
+  // Любой другой путь, кроме корня, — адрес, которого на сайте нет (опечатка,
+  // обрезанная ссылка, старая страница): сервер уже отдал такой странице
+  // статус 404 (см. server/index.js, app.get('*')), и раньше человек просто
+  // видел главную, не понимая, почему его ссылка "не сработала".
+  if(location.pathname !== '/' && location.pathname !== '/index.html') return renderPageNotFound();
   // Всё остальное (в первую очередь сама "/") — новая витрина.
   renderHome();
+}
+
+function renderPageNotFound(){
+  setPageTitle(t('Страница не найдена'));
+  document.getElementById('app').innerHTML = `
+    ${topbarHtml()}
+    <div class="mine-wrap" style="text-align:center;">
+      ${notFoundIllustrationSvg()}
+      <div class="eyebrow">404</div>
+      <h1 style="font-size:26px;margin-top:8px;">${t('Такой страницы нет')}</h1>
+      <p style="color:var(--ink-soft);margin-top:10px;line-height:1.6;">${t('Возможно, ссылка обрезалась при пересылке или страницу уже убрали. Можно вернуться на главную или сразу собрать открытку.')}</p>
+      <div class="cta-row" style="justify-content:center;margin-top:22px;">
+        <button class="btn btn-primary" onclick="goHome()">${t('На главную')}</button>
+        <button class="btn btn-ghost" onclick="goCreate()">${t('Собрать открытку')}</button>
+      </div>
+    </div>
+    <footer class="site-footer">${footerHtml()}</footer>
+  `;
 }
 
 // Полный сброс на витрину (главную): чистит и хэш, и ?data= в query-строке

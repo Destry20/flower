@@ -34,17 +34,20 @@ const STRINGS = {
     mailSubject: 'Восстановление пароля — VivoRose',
     mailBodyText: (url) => `Чтобы задать новый пароль, перейдите по ссылке: ${url}\n\nЕсли вы не запрашивали сброс пароля, просто проигнорируйте это письмо.`,
     mailBodyHtml: (url) => `<p>Чтобы задать новый пароль, перейдите по ссылке:</p><p><a href="${url}">${url}</a></p><p>Если вы не запрашивали сброс пароля, просто проигнорируйте это письмо.</p>`,
-    dateReminderSubject: (name) => `Скоро день Х у ${name} — не забудьте про открытку · VivoRose`,
-    dateReminderBodyText: (name, daysUntil, url, note) => `Через ${daysUntil} ${daysUntil===1?'день':(daysUntil>=2&&daysUntil<=4?'дня':'дней')} — важная дата у ${name}.${note ? `\n\nВаша заметка: ${note}` : ''}\n\nСоберите открытку с букетом за пару минут: ${url}\n\nНе хотите больше получать эти напоминания — удалите дату в разделе "Важные даты" на сайте.`,
-    dateReminderBodyHtml: (name, daysUntil, url, note) => `<p>Через ${daysUntil} ${daysUntil===1?'день':(daysUntil>=2&&daysUntil<=4?'дня':'дней')} — важная дата у <b>${name}</b>.</p>${note ? `<p style="background:#F5F0E6;padding:10px 14px;border-radius:8px;">Ваша заметка: ${note}</p>` : ''}<p><a href="${url}">Собрать открытку с букетом</a> — это займёт пару минут.</p><p style="color:#888;font-size:13px;">Не хотите больше получать эти напоминания — удалите дату в разделе «Важные даты» на сайте.</p>`,
+    dateReminderSubject: (name) => `Скоро важная дата: ${name} — не забудьте про открытку · VivoRose`,
+    dateReminderBodyText: (name, daysUntil, url, note) => `Через ${daysUntil} ${daysUntil===1?'день':(daysUntil>=2&&daysUntil<=4?'дня':'дней')} — важная дата: ${name}.${note ? `\n\nВаша заметка: ${note}` : ''}\n\nСоберите открытку с букетом за пару минут: ${url}\n\nНе хотите больше получать эти напоминания — удалите дату в разделе "Важные даты" на сайте.`,
+    dateReminderBodyHtml: (name, daysUntil, url, note) => `<p>Через ${daysUntil} ${daysUntil===1?'день':(daysUntil>=2&&daysUntil<=4?'дня':'дней')} — важная дата: <b>${name}</b>.</p>${note ? `<p style="background:#F5F0E6;padding:10px 14px;border-radius:8px;">Ваша заметка: ${note}</p>` : ''}<p><a href="${url}">Собрать открытку с букетом</a> — это займёт пару минут.</p><p style="color:#888;font-size:13px;">Не хотите больше получать эти напоминания — удалите дату в разделе «Важные даты» на сайте.</p>`,
     occasionStamps: {
       foryou: 'Для тебя', birthday: 'С днём рождения', love: 'С любовью',
       thanks: 'Спасибо тебе', congrats: 'Поздравляю', sorry: 'Я рядом', justbecause: 'Просто так',
       sympathy: 'Соболезную'
     },
-    shareTitle: (from) => `Вам открытка${from ? ' от ' + from : ''} 🌿`,
+    // Имена приходят в именительном падеже ("Максим"), а "от Максим" /
+    // "для Мария Ивановна" по-русски неверно, склонять произвольный текст нельзя
+    // — поэтому имя идёт после двоеточия (см. forLabel/fromLabel в main.js).
+    shareTitle: (from) => `Вам открытка 🌿${from ? ' · От: ' + from : ''}`,
     shareDescription: (stamp) => `${stamp}. Нажмите, чтобы открыть букет и пожелание.`,
-    groupInviteTitle: (to) => `Общая открытка для ${to} · VivoRose`
+    groupInviteTitle: (to) => `Общая открытка: ${to} · VivoRose`
   },
   en: {
     invalidEmail: 'Enter a valid email',

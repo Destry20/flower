@@ -45,6 +45,16 @@ test('buildShareMeta caps an overlong "from" at 30 chars', () => {
   assert.ok(!meta.title.includes('x'.repeat(31)));
 });
 
+test('buildShareMeta puts the sender after a colon in ru (no "от Максим" with an undeclined name)', () => {
+  const meta = buildShareMeta(encodeCard({ occasion: 'love', from: 'Максим' }), 'ru');
+  assert.ok(meta);
+  assert.ok(meta.title.includes('От: Максим'));
+  assert.ok(!meta.title.includes('от Максим'));
+  // без отправителя — просто "Вам открытка", без висящего "от"
+  const anon = buildShareMeta(encodeCard({ occasion: 'love' }), 'ru');
+  assert.ok(!/ от\b/.test(anon.title));
+});
+
 test('buildShareMeta returns null for unreadable input', () => {
   assert.equal(buildShareMeta('!!!not base64!!!', 'en'), null);
   assert.equal(buildShareMeta(Buffer.from('not json', 'utf8').toString('base64url'), 'en'), null);

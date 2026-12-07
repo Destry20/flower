@@ -120,7 +120,13 @@
   // стилей рамка рекламы вылезала нестилизованной и слева. iframe растянут на
   // 100% ширины колонки (до 728px), высоту держит aspect-ratio — сама реклама
   // внутри (/x/n3.html) масштабируется под эту ширину своим скриптом.
+  // Статьи про утешение, поддержку и болезнь — без баннеров: сеть подбирает
+  // креатив сама и однажды показала под статьёй "выздоравливайте" рекламу в
+  // стиле знакомств. Читатель пришёл с чужой бедой — любая случайная реклама
+  // рядом выглядит бестактно (и портит впечатление о сервисе).
+  var NO_ADS_SLUGS = ['sympathy-messages', 'support-words', 'get-well-wishes'];
   function insertPromo(parent, beforeNode){
+    if(NO_ADS_SLUGS.indexOf(slug) !== -1) return;
     var wrap = document.createElement('div');
     wrap.style.cssText = 'max-width:680px;margin:28px auto;text-align:center;';
     var frame = document.createElement('iframe');
