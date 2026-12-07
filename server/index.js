@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -56,9 +57,38 @@ if(process.env.NODE_ENV === 'production'){
 // каждый ответ, отдающий index.html (страницы открыток, лендинги, 404, сама
 // главная).
 function withMainJs(html){
-  return MAIN_JS_SRC === '/script/main.js'
+  const out = MAIN_JS_SRC === '/script/main.js'
     ? html
     : html.replace('src="/script/main.js"', `src="${MAIN_JS_SRC}"`);
+  return withAssetVersions(out);
+}
+
+// Cloudflare перезаписывает Cache-Control у статики (Browser Cache TTL = 4 часа),
+// поэтому наш no-cache для /style/main.css и /blog/blog.js до браузера не
+// доходит: после деплоя посетитель получает свежий HTML (он no-cache), но
+// СТАРЫЙ main.css из кэша — и новая вёрстка выглядит сломанной (так "поехала"
+// шапка блога). Лечится версией в URL: ссылка на файл меняется вместе с его
+// содержимым, и устаревший кэш просто не используется. HTML остаётся no-cache,
+// так что новая версия подхватывается сразу.
+const assetVersionCache = new Map();
+function assetVersion(url){
+  try{
+    const file = path.join(PUBLIC_DIR, url);
+    const { mtimeMs } = fs.statSync(file);
+    const cached = assetVersionCache.get(url);
+    if(cached && cached.mtimeMs === mtimeMs) return cached.v;
+    const v = crypto.createHash('md5').update(fs.readFileSync(file)).digest('hex').slice(0, 8);
+    assetVersionCache.set(url, { mtimeMs, v });
+    return v;
+  }catch(e){
+    return null; // файла нет — оставляем ссылку как есть
+  }
+}
+function withAssetVersions(html){
+  return html.replace(
+    /(href|src)="(\/(?:style\/main\.css|blog\/blog\.js|script\/theme-boot\.js))"/g,
+    (m, attr, url) => { const v = assetVersion(url); return v ? `${attr}="${url}?v=${v}"` : m; }
+  );
 }
 
 app.disable('x-powered-by');
@@ -368,6 +398,21 @@ app.get(Object.keys(SEO_PAGES), (req, res, next) => {
       .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${fullUrl}$2`);
     res.set('Cache-Control', 'no-cache');
     res.type('html').send(withMainJs(out));
+  });
+});
+
+// Страницы блога — статические файлы; отдаём их сами, чтобы подставить версии
+// стилей/скрипта (см. withAssetVersions). Регулярка пускает только безопасные
+// имена — выйти из public/blog через ../ нельзя. Нет файла — просто идём дальше
+// (express.static, потом 404).
+app.use((req, res, next) => {
+  if(req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const m = /^\/blog\/(en\/)?([a-z0-9-]*)$/.exec(req.path);
+  if(!m) return next();
+  const rel = path.join('blog', m[1] ? 'en' : '', m[2] || 'index') + '.html';
+  fs.readFile(path.join(PUBLIC_DIR, rel), 'utf8', (err, html) => {
+    if(err) return next();
+    res.set('Cache-Control', 'no-cache').type('html').send(withAssetVersions(html));
   });
 });
 
