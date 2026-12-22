@@ -385,6 +385,125 @@ test('getBackgroundStats counts backgrounds of cards stored on the server', () =
   assert.equal(after.newyear, before.newyear + 1);
 });
 
+test('getCounts: "saved to an account" no longer counts guest short links', () => {
+  const before = db.getCounts();
+  db.createCard({ userId: 'counts-user', encodedData: 'x', to: 'c1' });
+  db.createCard({ userId: null, encodedData: 'x', to: 'c2' });
+  const after = db.getCounts();
+  assert.equal(after.cardsSaved, before.cardsSaved + 1, 'only the account card');
+  assert.equal(after.cardsGuestLinks, before.cardsGuestLinks + 1, 'the guest link is counted separately');
+});
+
+test('card-created ping with a recipe fills the choice stats; unknown values are dropped; every option is listed', () => {
+  const before = db.getChoiceStats();
+  db.incrementCardsCreated('night', {
+    occasion: 'sympathy', vase: 'H', envelope: 'gold', background: 'night', font: 'hand', melody: 'harp',
+    ribbon: 'custom', flowers: ['lily', 'iris'], variety: '2', size: '11-20', features: ['charm', 'snow']
+  });
+  const after = db.getChoiceStats();
+  const delta = (g, id) => after.groups[g].tracked[id] - before.groups[g].tracked[id];
+  assert.equal(delta('occasion', 'sympathy'), 1);
+  assert.equal(delta('vase', 'H'), 1);
+  assert.equal(delta('envelope', 'gold'), 1);
+  assert.equal(delta('melody', 'harp'), 1);
+  assert.equal(delta('flower', 'lily'), 1);
+  assert.equal(delta('flower', 'iris'), 1);
+  assert.equal(delta('feature', 'charm'), 1);
+  assert.equal(delta('feature', 'reveal'), 0);
+  assert.equal(after.groups.vase.trackedTotal, before.groups.vase.trackedTotal + 1);
+  // нули тоже в списке — по ним видно, чего не выбирают
+  assert.deepEqual(Object.keys(after.groups.vase.tracked), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+  // мусорное значение ключом не становится: в роуте тело пинга сначала проходит
+  // recipeFromCardData (откат на первый вариант), а сам db отбрасывает чужие id
+  const { recipeFromCardData } = require('../server/cardOptions');
+  db.incrementCardsCreated(undefined, recipeFromCardData({ occasion: 'hacked', vase: '__proto__', flowers: { nope: { count: 3 } }, features: ['x'] }));
+  db.incrementCardsCreated(undefined, { occasion: 'hacked2', vase: '__proto__', flowers: ['nope'], features: ['x'], variety: 'y', size: 'z' }); // даже мимо recipeFromCardData
+  const bad = db.getChoiceStats();
+  assert.equal(bad.groups.occasion.tracked.hacked, undefined);
+  assert.deepEqual(Object.keys(bad.groups.vase.tracked), ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], 'a hostile vase id creates no key');
+  assert.equal(bad.groups.vase.tracked.A, after.groups.vase.tracked.A + 1, 'sanitised garbage falls back to the first option, like the client does');
+  assert.equal(bad.groups.occasion.tracked.hacked2, undefined);
+  assert.deepEqual(Object.keys(bad.groups.flower.tracked), Object.keys(after.groups.flower.tracked));
+});
+
+test('choice stats of stored cards come from the real card data', () => {
+  const enc = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64url');
+  const before = db.getChoiceStats().groups;
+  db.createCard({ userId: null, to: 'choice-1', encodedData: enc({ occasion: 'love', vase: 'F', envelope: 'seal', background: 'sakura', messageFont: 'sans', music: true, melody: 'bells', ribbon: '#8CA087', flowers: { hydrangea: { count: 3 }, mum: { count: 2 } }, charm: true }) });
+  const after = db.getChoiceStats().groups;
+  assert.equal(after.vase.stored.F, before.vase.stored.F + 1);
+  assert.equal(after.envelope.stored.seal, before.envelope.stored.seal + 1);
+  assert.equal(after.melody.stored.bells, before.melody.stored.bells + 1);
+  assert.equal(after.ribbon.stored['#8ca087'], before.ribbon.stored['#8ca087'] + 1);
+  assert.equal(after.flower.stored.hydrangea, before.flower.stored.hydrangea + 1);
+  assert.equal(after.size.stored['1-5'], before.size.stored['1-5'] + 1);
+  assert.equal(after.feature.stored.charm, before.feature.stored.charm + 1);
+});
+
+test('recordEvent only accepts whitelisted name/value pairs and getEventStats sums them', () => {
+  const before = db.getEventStats().last7;
+  assert.equal(db.recordEvent('share', 'wa'), true);
+  assert.equal(db.recordEvent('share', 'wa'), true);
+  assert.equal(db.recordEvent('panel', 'panelBouquet'), true);
+  assert.equal(db.recordEvent('share', 'carrier-pigeon'), false);
+  assert.equal(db.recordEvent('__proto__', 'x'), false);
+  assert.equal(db.recordEvent('constructor', 'name'), false);
+  const after = db.getEventStats();
+  assert.equal(after.last7['share:wa'], (before['share:wa'] || 0) + 2);
+  assert.equal(after.last7['panel:panelBouquet'], (before['panel:panelBouquet'] || 0) + 1);
+  assert.equal(after.last7['share:carrier-pigeon'], undefined);
+  assert.ok(after.last30['share:wa'] >= after.last7['share:wa']);
+});
+
+test('audience stats: live visitors only, paths collapsed, only the referrer HOST kept', () => {
+  const MOBILE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+  const b = db.getAudienceStats().last7;
+  const count = (rows, key) => (rows.find(r => r[0] === key) || [null, 0])[1];
+  db.recordVisit('/c/AbC123', MOBILE, { referer: 'https://www.google.com/search?q=my-secret-query', host: 'vivorose.com', acceptLanguage: 'ru-RU,ru;q=0.9' });
+  db.recordVisit('/c/ZzZ999', MOBILE, { referer: 'https://t.me/someone', host: 'vivorose.com', acceptLanguage: 'en-US' });
+  db.recordVisit('/c/AbC123', 'Googlebot/2.1 (+http://www.google.com/bot.html)', { referer: 'https://bot.example/', host: 'vivorose.com', acceptLanguage: 'en' });
+  db.recordVisit('/', 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', { host: 'vivorose.com' });
+  db.recordVisit('/', 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', { referer: 'https://vivorose.com/blog/', host: 'vivorose.com' });
+  const a = db.getAudienceStats().last7;
+  assert.equal(count(a.paths, '/c/*'), count(b.paths, '/c/*') + 2, 'both card links collapse into /c/*, bot excluded');
+  assert.equal(count(a.paths, '/'), count(b.paths, '/') + 2);
+  assert.equal(count(a.refs, 'google.com'), count(b.refs, 'google.com') + 1, 'www. stripped, no path/query');
+  assert.equal(count(a.refs, 't.me'), count(b.refs, 't.me') + 1);
+  assert.equal(count(a.refs, '(direct)'), count(b.refs, '(direct)') + 1);
+  assert.equal(count(a.refs, '(this site)'), count(b.refs, '(this site)') + 1);
+  assert.equal(count(a.refs, 'bot.example'), count(b.refs, 'bot.example'), 'bot visits never reach the detail');
+  assert.equal(count(a.devices, 'mobile'), count(b.devices, 'mobile') + 2);
+  assert.equal(count(a.langs, 'ru'), count(b.langs, 'ru') + 1);
+  assert.equal(JSON.stringify(a).includes('my-secret-query'), false);
+  // враждебный Referer не может подменить прототип/раздуть ключи
+  db.recordVisit('/', MOBILE, { referer: 'https://__proto__/', host: 'vivorose.com' });
+  db.recordVisit('/', MOBILE, { referer: 'not a url at all', host: 'vivorose.com' });
+});
+
+test('getEngagementStats describes the group-card funnel', () => {
+  const b = db.getEngagementStats().groups;
+  db.createGroupCard({ to: 'funnel-open', userId: 'funnel-user' });
+  const signed = db.createGroupCard({ to: 'funnel-signed', userId: 'funnel-user' });
+  db.addGroupContribution(signed.shortId, { name: 'Kate', message: 'hi', flowerType: 'rose', flowerColor: '#C97B86' });
+  const done = db.createGroupCard({ to: 'funnel-done', userId: 'funnel-user' });
+  db.addGroupContribution(done.shortId, { name: 'Max', message: 'yo', flowerType: 'rose', flowerColor: '#C97B86' });
+  db.closeGroupCard(done.shortId, 'funnel-user');
+  const a = db.getEngagementStats().groups;
+  assert.equal(a.created, b.created + 3);
+  assert.equal(a.withSignature, b.withSignature + 2);
+  assert.equal(a.closed, b.closed + 1);
+  assert.equal(a.openWithSignature, b.openWithSignature + 1, 'signed but never closed');
+  assert.equal(a.signatures, b.signatures + 2);
+  assert.equal(a.stale, b.stale, 'a card created just now is not stale yet');
+  // открытка без подписей старше 3 суток попадает в "зависшие"; с подписью — нет
+  const old = db.createGroupCard({ to: 'funnel-old', userId: 'funnel-user' });
+  old.createdAt = Date.now() - 4 * 24 * 3600 * 1000;
+  const oldSigned = db.createGroupCard({ to: 'funnel-old-signed', userId: 'funnel-user' });
+  oldSigned.createdAt = Date.now() - 4 * 24 * 3600 * 1000;
+  db.addGroupContribution(oldSigned.shortId, { name: 'Ann', message: 'hey', flowerType: 'rose', flowerColor: '#C97B86' });
+  assert.equal(db.getEngagementStats().groups.stale, b.stale + 1);
+});
+
 test('admin TOTP: pending -> confirmed -> disabled state machine', () => {
   assert.deepEqual(db.getAdminTotp(), { secret: null, pending: false, enabled: false });
 

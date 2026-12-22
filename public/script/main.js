@@ -1756,12 +1756,38 @@ async function fetchHeroCardCount(){
 // какие фоны люди берут (гостевые открытки живут лишь в ссылке, иначе их не
 // увидеть). Ни текста, ни получателя в пинге нет; сервер принимает id только
 // из своего белого списка.
-function pingCardCreated(background){
+function pingCardCreated(){
   fetch('/api/stats/card-created', {
     method:'POST',
     headers:{ 'Content-Type':'application/json' },
-    body: JSON.stringify({ background })
+    body: JSON.stringify({ background: state.background, recipe: cardRecipeForStats() })
   }).catch(()=>{});
+}
+// "Рецепт" открытки для статистики в админке (что люди выбирают): только id и
+// числа — без текста пожелания, имён и адресатов. Сервер всё равно пропускает
+// через белые списки (server/cardOptions.js) и бросает любое другое значение.
+function cardRecipeForStats(){
+  const flowers = {};
+  Object.keys(state.flowers).forEach(t => { flowers[t] = { count: state.flowers[t].count }; });
+  return {
+    occasion: state.occasion, vase: state.vase, envelope: state.envelope, background: state.background,
+    messageFont: state.messageFont, music: !!state.music, melody: state.melody, ribbon: state.ribbon,
+    flowers, charm: !!state.charm, snow: !!(snowAllowed(state.occasion) && state.snow),
+    reveal: !!(state.revealEnabled && state.revealDate)
+  };
+}
+// Анонимный счётчик действий (какие шаги конструктора открывают, чем делятся,
+// что делает получатель) — см. server/cardOptions.js (EVENTS) и раздел "Audience
+// & actions" в админке. Не блокирует и не ломает сайт, если не удалось.
+function trackEvent(name, value){
+  try{
+    fetch('/api/stats/event', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ name, value }),
+      keepalive: true
+    }).catch(()=>{});
+  }catch(e){ /* статистика не должна ломать сайт */ }
 }
 
 /* ====================== ГОТОВЫЕ ПРИМЕРЫ ======================
@@ -1852,6 +1878,7 @@ const EXAMPLES = [
 function applyExample(id){
   const ex = EXAMPLES.find(e=>e.id===id);
   if(!ex) return;
+  trackEvent('example', id);
   // applyOccasion — если задан, в конструктор уходит другой повод, чем тот,
   // что определяет внешний вид самой карточки (см. комментарий у EXAMPLES).
   state.occasion = ex.applyOccasion || ex.occasion;
@@ -2213,6 +2240,7 @@ function togglePanel(id){
   if(openPanelId === id) return; // уже развёрнута — клик по заголовку ничего не делает, а не схлопывает в пустоту
   const prevId = openPanelId;
   openPanelId = id;
+  trackEvent('panel', id);
 
   const prevEl = document.getElementById(prevId);
   if(prevEl){
@@ -3329,7 +3357,7 @@ function setBackground(id){
   }
 }
 function setEnvelope(id){ state.envelope = id; renderCreator(); }
-function openFlowerPicker(){ flowerPickerOpen = true; renderCreator(); }
+function openFlowerPicker(){ trackEvent('action', 'flower_picker'); flowerPickerOpen = true; renderCreator(); }
 function closeFlowerPicker(){ flowerPickerOpen = false; renderCreator(); }
 
 // Разметка списка цветов внутри окошка и сводки-кнопки снаружи — вынесены в
@@ -3461,6 +3489,7 @@ function toggleReveal(){
 }
 
 function randomizeBouquet(){
+  trackEvent('action', 'random');
   state.vase = VASES[Math.floor(Math.random()*VASES.length)].id;
   state.ribbon = RIBBONS[Math.floor(Math.random()*RIBBONS.length)];
   state.charm = Math.random() < 0.4;
@@ -3495,6 +3524,7 @@ function replayPreview(){
   const from = document.getElementById('pvFrom');
   const stage = document.getElementById('previewStage');
   if(!overlay || !bouquetWrap || !band) return;
+  trackEvent('action', 'replay');
 
   // Повторный клик посреди уже идущей анимации отменяет предыдущую очередь
   // таймеров, а не накладывает два "открытия" друг на друга.
@@ -3657,7 +3687,7 @@ function renderShareScreen(url, expiresAt){
   // expiresAt приходит только для гостевой короткой ссылки (см. вызов в
   // saveAndShare) — открытки за аккаунтом и длинные самодостаточные ссылки
   // не истекают, поэтому для них он не передаётся.
-  pingCardCreated(state.background);
+  pingCardCreated();
   setPageTitle(t('Открытка готова'));
   // Экран "готово" — отдельный шаг в истории: кнопка "Назад" (особенно на
   // телефоне) возвращает в конструктор с уже собранной открыткой, а не уводит
@@ -3756,6 +3786,7 @@ function downloadReminderIcs(){
   showToast(t('Файл-напоминание скачан — добавьте его в свой календарь'));
 }
 function copyLink(){
+  trackEvent('share', 'copy');
   const el = document.getElementById('shareUrl');
   el.select(); el.setSelectionRange(0, 99999);
   if(navigator.clipboard && navigator.clipboard.writeText){
@@ -3769,6 +3800,7 @@ function copyLink(){
   }
 }
 function shareLink(url){
+  trackEvent('share', 'native');
   if(navigator.share){
     navigator.share({title: BRAND, text: t('Вам открытка с букетом 🌿'), url}).catch(()=>{});
   }
@@ -3797,11 +3829,14 @@ function shareChannelsHtml(url, opts){
   // открытки, когда появится такой эндпоинт.
   const pinMedia = location.origin + '/og-image.jpg';
   const pin = 'https://www.pinterest.com/pin/create/button/?url=' + encodeURIComponent(url) + '&media=' + encodeURIComponent(pinMedia) + '&description=' + encodeURIComponent(text);
+  // pin === false — это приглашение подписать групповую открытку, а не готовая
+  // открытка: считаем их отдельно (group_wa / wa и т.д.)
+  const ev = opts.pin === false ? 'group_' : '';
   return `<div class="share-channels">
-    <a class="share-channel-btn wa" href="${wa}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
-    <a class="share-channel-btn tg" href="${tg}" target="_blank" rel="noopener noreferrer">Telegram</a>
-    <a class="share-channel-btn vk" href="${vk}" target="_blank" rel="noopener noreferrer">${uiLang==='ru'?'ВКонтакте':'VK'}</a>
-    ${opts.pin === false ? '' : `<a class="share-channel-btn pin" href="${pin}" target="_blank" rel="noopener noreferrer">Pinterest</a>`}
+    <a class="share-channel-btn wa" href="${wa}" target="_blank" rel="noopener noreferrer" onclick="trackEvent('share','${ev}wa')">WhatsApp</a>
+    <a class="share-channel-btn tg" href="${tg}" target="_blank" rel="noopener noreferrer" onclick="trackEvent('share','${ev}tg')">Telegram</a>
+    <a class="share-channel-btn vk" href="${vk}" target="_blank" rel="noopener noreferrer" onclick="trackEvent('share','${ev}vk')">${uiLang==='ru'?'ВКонтакте':'VK'}</a>
+    ${opts.pin === false ? '' : `<a class="share-channel-btn pin" href="${pin}" target="_blank" rel="noopener noreferrer" onclick="trackEvent('share','pin')">Pinterest</a>`}
   </div>`;
 }
 // "Редактировать" на экране "готово": если сюда пришли через pushState выше —
@@ -3812,6 +3847,7 @@ function backToEditor(){
   else renderCreator();
 }
 function openView(url){
+  trackEvent('action', 'preview_open');
   const data = new URL(url).searchParams.get('data');
   if(data) openCardLink(data);
 }
@@ -3891,7 +3927,11 @@ function renderGroupCreate(){
   // Создавать открытку "всей компанией" может только вошедший в аккаунт
   // организатор (см. server/routes/group.js) — иначе закрыть её позже было бы
   // просто неоткуда. Подписывать открытку по ссылке аккаунт по-прежнему не нужен.
-  if(!session.user){ pendingRoute = 'group-new'; location.hash = 'login'; return; }
+  // На регистрацию, а не на "Вход": на эту страницу приходят из поиска с
+  // вопросом "как сделать общую открытку", а не уже зарегистрированные люди —
+  // раньше им приходилось ещё и искать ссылку "Зарегистрироваться" под формой
+  // входа. У тех, у кого аккаунт есть, внизу формы есть "Уже есть аккаунт? Войти".
+  if(!session.user){ pendingRoute = 'group-new'; location.hash = 'register'; return; }
   setPageTitle(t('Собрать всей компанией'));
   const occ = occasionById(groupState.occasion);
   document.getElementById('app').innerHTML = `
@@ -3900,11 +3940,6 @@ function renderGroupCreate(){
       <div class="eyebrow">${t('вместе')}</div>
       <h1 style="font-size:26px;margin-top:8px;">${t('Собрать открытку всей компанией')}</h1>
       <p style="color:var(--ink-soft);margin-top:8px;font-size:14px;line-height:1.6;">${t('Вы задаёте основу — повод и вазу. Дальше отправьте ссылку остальным: каждый добавит своё имя, пожелание и один цветок. Букет соберётся из цветов всех участников — вы сами закроете приём подписей, когда решите, что открытка готова.')}</p>
-
-      <div style="max-width:180px;margin:20px auto 0;text-align:center;">
-        <div class="preview-card" style="padding:16px 12px;" id="groupCreatePreview"></div>
-        <p style="color:var(--ink-mute);font-size:12px;margin-top:8px;line-height:1.5;">${t('Букет пока пуст — его наполнят цветами те, кто подпишет открытку')}</p>
-      </div>
 
       <div class="panel" style="margin-top:24px;">
         <span class="field-label">${t('Кому')}</span>
@@ -3919,6 +3954,11 @@ function renderGroupCreate(){
       <div class="panel">
         <span class="field-label">${t('Ваза')}</span>
         <div class="vase-row" id="groupVaseChips"></div>
+      </div>
+
+      <div style="max-width:180px;margin:4px auto 0;text-align:center;">
+        <div class="preview-card" style="padding:16px 12px;" id="groupCreatePreview"></div>
+        <p style="color:var(--ink-mute);font-size:12px;margin-top:8px;line-height:1.5;">${t('Букет пока пуст — его наполнят цветами те, кто подпишет открытку')}</p>
       </div>
 
       <div class="cta-row">
@@ -4103,7 +4143,7 @@ function renderGroupPageBody(shortId, group, opts){
       </div>
 
       <div class="view-footer">
-        <button class="btn btn-primary" onclick="goCreate()">${t('Создать свою открытку')}</button>
+        <button class="btn btn-primary" onclick="trackEvent('viewer','cta_create');goCreate()">${t('Создать свою открытку')}</button>
         <div class="view-footer-note">${t('Собрать букет и отправить ссылкой можно бесплатно и без регистрации.')}</div>
       </div>
     `;
@@ -4125,6 +4165,15 @@ function renderGroupPageBody(shortId, group, opts){
   if(!groupJoinPick.name && session.user && session.user.name) groupJoinPick.name = String(session.user.name).slice(0, 30);
   const signed = hasSignedGroup(shortId) && !groupFormShown[shortId];
   const inviteText = `${t('Общая открытка')}: ${group.to} 🌿`;
+  // Организатору панель "разошлите ссылку" идёт ПЕРЕД букетом: сразу после создания
+  // пустая ваза занимала весь первый экран телефона, а кнопки WhatsApp/Telegram
+  // оказывались ниже сгиба — главное действие приходилось искать прокруткой.
+  const bouquetBlock = `
+    <p style="text-align:center;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-mute);margin-top:22px;">${t('Букет')} · ${groupCountText(n)}</p>
+    <div class="preview-card" style="max-width:${group.isOwner && !n ? 160 : 220}px;margin:8px auto 0;padding:16px;">${bouquetSvg}</div>
+    <p style="text-align:center;color:var(--ink-soft);font-size:13px;margin-top:8px;">
+      ${n ? group.contributions.map(c=>esc(c.name)).join(', ') : (group.isOwner ? '' : t('Пока никто не подписал — станьте первым'))}
+    </p>`;
 
   el.innerHTML = `
     <div class="eyebrow" style="text-align:center;display:block;">${t('вместе')}</div>
@@ -4132,11 +4181,7 @@ function renderGroupPageBody(shortId, group, opts){
     <h1 style="font-size:24px;margin-top:6px;text-align:center;">${esc(group.to)}</h1>
     <p style="color:var(--ink-soft);font-size:13px;margin-top:4px;text-align:center;">${t('Открыта для подписей')}</p>
 
-    <p style="text-align:center;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-mute);margin-top:22px;">${t('Букет')} · ${groupCountText(n)}</p>
-    <div class="preview-card" style="max-width:220px;margin:8px auto 0;padding:16px;">${bouquetSvg}</div>
-    <p style="text-align:center;color:var(--ink-soft);font-size:13px;margin-top:8px;">
-      ${n ? group.contributions.map(c=>esc(c.name)).join(', ') : t('Пока никто не подписал — станьте первым')}
-    </p>
+    ${group.isOwner ? '' : bouquetBlock}
 
     ${group.isOwner ? `
     <div class="panel" style="margin-top:24px;">
@@ -4149,6 +4194,7 @@ function renderGroupPageBody(shortId, group, opts){
       <p class="group-hint">${t('Закрыть можно один раз и навсегда: новые подписи принять будет нельзя, а эта же ссылка превратится в готовую открытку, которую вы отправите получателю.')}</p>
       <button class="btn btn-ghost" style="width:100%;margin-top:12px;" id="groupCloseBtn" onclick="groupCloseClick(this,'${shortId}')">${t('Закрыть приём подписей')}</button>
     </div>
+    ${bouquetBlock}
     ${n ? `
     <div class="panel">
       <span class="panel-title" style="display:block;">${t('Подписи')} · ${n}</span>
@@ -4160,7 +4206,8 @@ function renderGroupPageBody(shortId, group, opts){
     <div class="panel"${group.isOwner ? '' : ' style="margin-top:24px;"'}>
       <span class="panel-title" style="display:block;">${t('Вы уже подписали эту открытку')}</span>
       ${group.isOwner ? '' : `<p class="group-hint">${t('Спасибо! Позовите ещё друзей — чем больше подписей, тем богаче букет.')}</p>
-      ${groupShareBlockHtml(shortId, inviteText, false)}`}
+      ${groupShareBlockHtml(shortId, inviteText, false)}
+      <button class="btn btn-primary" style="width:100%;margin-top:14px;" onclick="trackEvent('viewer','cta_create');goCreate()">${t('Создать свою открытку')}</button>`}
       <button class="btn btn-ghost" style="width:100%;margin-top:14px;" onclick="showGroupJoinForm('${shortId}')">${t('Добавить ещё одну подпись')}</button>
     </div>` : `
     <div class="panel"${group.isOwner ? '' : ' style="margin-top:24px;"'}>
@@ -4262,6 +4309,7 @@ function setGroupJoinFlowerColor(shortId, c){
 }
 
 function copyGroupInviteLink(shortId){
+  trackEvent('share', 'group_copy');
   const url = groupInviteUrl(shortId);
   const input = document.getElementById('groupLinkInput');
   if(input) input.select();
@@ -4406,7 +4454,7 @@ function renderViewer(encodedData){
           <div class="view-from" id="viewFrom">${data.to ? esc(forLabel(data.to)) : ''}${data.to && data.from ? ' · ' : ''}${data.from ? esc(fromLabel(data.from)) : ''}</div>
           <div class="view-footer">
             ${festive ? `<p class="view-ny-greeting">${nySnowflakeIcon(15)}${t('Тёплых праздников!')}</p>` : ''}
-            <button class="btn btn-primary" onclick="goCreate()">${t('Создать свою открытку')}</button>
+            <button class="btn btn-primary" onclick="trackEvent('viewer','cta_create');goCreate()">${t('Создать свою открытку')}</button>
             <button class="btn btn-ghost" style="display:inline-flex;align-items:center;gap:7px;" onclick="saveToGarden()">${badgeIconSvg('sprout','currentColor',15)}${t('Сохранить в свой сад')}</button>
             <p class="view-footer-note">${t('Бесплатно, за пару минут — на')} <a href="#" onclick="goHome();return false;">${BRAND}</a></p>
           </div>
@@ -4559,6 +4607,7 @@ function envelopeSvg(color, style, w, h){
 }
 
 function openCard(withMusic, occasionId, melodyId){
+  trackEvent('viewer', 'opened');
   const envelopeEl = document.getElementById('envelope');
   const reveal = () => {
     envelopeEl.style.display='none';
@@ -5076,6 +5125,7 @@ let pendingGardenSave = null; // encodedData, отложенный до вход
 
 function saveToGarden(){
   if(!currentViewerEncodedData) return;
+  trackEvent('viewer', 'garden_save');
   if(!session.user){
     pendingGardenSave = currentViewerEncodedData;
     pendingRoute = 'garden-save';
@@ -5609,7 +5659,13 @@ function renderRoute(){
   if(hash.startsWith('#reset=')) return renderResetPassword(hash.slice(7));
   if(hash === '#privacy') return renderPrivacy();
   if(hash === '#terms') return renderTerms();
-  if(hash === '#group-new') return renderGroupCreate();
+  if(hash === '#group-new'){
+    // Воронка групповой открытки (админка → Groups & features): форму увидел
+    // залогиненный / упёрся во вход. Считаем здесь, а не в renderGroupCreate:
+    // та перерисовывается на каждый клик по поводу/вазе.
+    trackEvent('group', session.user ? 'create_open' : 'login_wall');
+    return renderGroupCreate();
+  }
   if(hash === '#dates') return renderDates();
   if(hash === '#garden-save') return completeGardenSave();
   // #create — сам конструктор (раньше жил прямо на "/", см. renderHome).

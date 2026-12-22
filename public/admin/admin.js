@@ -1,7 +1,12 @@
 const $ = (id) => document.getElementById(id);
 
+// Панель живёт на секретном адресе (ADMIN_PATH на сервере, например /panel-x7k2m9qa/),
+// а её API — под тем же префиксом: <адрес страницы>/api. Поэтому никакого "admin" в
+// путях тут не зашито — база считается от URL, с которого открыта страница.
+const API_BASE = location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/') + 'api';
+
 async function api(path, options){
-  const res = await fetch('/api/admin' + path, {
+  const res = await fetch(API_BASE + path, {
     method: 'GET',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
@@ -27,6 +32,7 @@ function renderTraffic(traffic, counts){
   $('statUsers').textContent = counts.users;
   $('statCards').textContent = counts.cards;
   $('statCardsSaved').textContent = counts.cardsSaved;
+  $('statCardsGuest').textContent = counts.cardsGuestLinks;
   $('statBotToday').textContent = traffic.todayBot;
 
   const max = Math.max(1, ...traffic.last7Days.map(d => d.count));
@@ -110,9 +116,9 @@ function bindDeleteButtons(container, pathPrefix, confirmMsg){
   });
 }
 
-// Названия и цвета фонов для админки — тот же набор id, что у BACKGROUNDS в
-// public/script/main.js и BACKGROUND_IDS в server/db.js. Цвет — основной тон
-// фона (для кружка-образца рядом с названием), не точная копия градиента.
+// Названия и цвета для админки (английский интерфейс). Набор id — тот же, что в
+// public/script/main.js и server/cardOptions.js (их сверяет test/cardOptions.test.js);
+// неизвестный id просто показывается как есть.
 const BACKGROUNDS = {
   cream:   { label: 'Cream',    color: '#F0E4CE' },
   blush:   { label: 'Blush',    color: '#F6DDE2' },
@@ -123,42 +129,185 @@ const BACKGROUNDS = {
   sakura:  { label: 'Sakura',   color: '#F3DCEB' },
   sunset:  { label: 'Sunset',   color: '#E99A82' }
 };
+const FLOWER_COLOR_DOT = {
+  rose: '#C97B86', peony: '#E6A6BC', tulip: '#D65B4A', daisy: '#F4EBD0', carnation: '#D98CAE', orchid: '#B27BC9',
+  sunflower: '#F2C94C', lily: '#F6F1E7', hydrangea: '#8FC4D2', lavender: '#8C7BC9', iris: '#5A4B96', mum: '#E8A03A'
+};
+const LABELS = {
+  occasion: { foryou: 'For you', birthday: 'Birthday', love: 'Love', thanks: 'Thank you', congrats: 'Congrats', sorry: 'Support', justbecause: 'Just because', sympathy: 'Sympathy' },
+  vase: { A: 'Clay', B: 'Glass', C: 'Kraft-wrapped', D: 'Marble', E: 'Wicker basket', F: 'Mason jar', G: 'Gift box', H: 'Tin pail' },
+  envelope: { classic: 'Classic', kraft: 'Kraft', seal: 'Wax seal', pattern: 'Patterned', gold: 'Gold' },
+  flower: { rose: 'Rose', peony: 'Peony', tulip: 'Tulip', daisy: 'Daisy', carnation: 'Carnation', orchid: 'Orchid', sunflower: 'Sunflower', lily: 'Lily', hydrangea: 'Hydrangea', lavender: 'Lavender', iris: 'Iris', mum: 'Chrysanthemum' },
+  variety: { '1': '1 kind of flower', '2': '2 kinds', '3': '3 kinds', '4+': '4 or more kinds' },
+  size: { '1-5': '1–5 flowers', '6-10': '6–10 flowers', '11-20': '11–20 flowers', '21+': '21+ flowers' },
+  melody: { chime: 'Chime', bells: 'Bells', harp: 'Harp', none: 'No melody' },
+  font: { serif: 'Cursive', hand: 'Handwritten', sans: 'Plain' },
+  feature: { reveal: 'Scheduled opening', charm: 'Charm on the ribbon', snow: 'Falling snow' }
+};
+// Порядок и заголовки блоков в разделе "What people choose"
+const CHOICE_SECTIONS = [
+  ['background', 'Scene background'],
+  ['occasion', 'Occasion'],
+  ['vase', 'Vase'],
+  ['flower', 'Flower types (share of cards containing each)'],
+  ['variety', 'Variety in a bouquet'],
+  ['size', 'Bouquet size'],
+  ['envelope', 'Envelope'],
+  ['ribbon', 'Ribbon colour'],
+  ['melody', 'Melody'],
+  ['font', 'Message handwriting'],
+  ['feature', 'Optional extras']
+];
 
-function bgDot(id){
-  const info = BACKGROUNDS[id];
-  return `<span class="bg-dot" style="background:${info ? info.color : '#ccc'}"></span>`;
+function optionLabel(group, id){
+  if(group === 'background') return BACKGROUNDS[id] ? BACKGROUNDS[id].label : id;
+  if(group === 'ribbon') return id === 'custom' ? 'Custom colour' : id.toUpperCase();
+  return (LABELS[group] && LABELS[group][id]) || id;
 }
-function bgLabel(id){
-  return BACKGROUNDS[id] ? BACKGROUNDS[id].label : id;
+function optionDot(group, id){
+  let color = null;
+  if(group === 'background') color = BACKGROUNDS[id] && BACKGROUNDS[id].color;
+  else if(group === 'ribbon') color = id === 'custom' ? 'conic-gradient(#C97B86,#F2C94C,#8CA087,#7e4ab9,#C97B86)' : id;
+  else if(group === 'flower') color = FLOWER_COLOR_DOT[id];
+  return color ? `<span class="bg-dot" style="background:${color}"></span>` : '';
+}
+function bgDot(id){ return optionDot('background', id) || '<span class="bg-dot" style="background:#ccc"></span>'; }
+function bgLabel(id){ return optionLabel('background', id); }
+const pct = (n, total) => total ? Math.round(n / total * 100) : 0;
+
+// Блоки "что выбирают" — по каждой группе таблица со ВСЕМИ вариантами, в том числе
+// с нулём (по нулям видно, чего люди не выбирают). Две колонки данных (см.
+// getChoiceStats в server/db.js): "new cards" — каждая созданная открытка, включая
+// гостевые, с момента запуска подсчёта; "on server" — открытки, лежащие на сервере
+// (за аккаунтом и гостевые короткие ссылки), за всё время — история до запуска.
+function renderChoices(choices){
+  const el = $('choicesList');
+  const html = CHOICE_SECTIONS.map(([name, title]) => {
+    const g = choices.groups[name];
+    if(!g) return '';
+    const since = name === 'background' ? choices.backgroundSince : choices.since;
+    const ids = [...g.ids].sort((a, b) => (g.tracked[b] - g.tracked[a]) || (g.stored[b] - g.stored[a]));
+    const never = (g.trackedTotal >= 10) ? g.ids.filter(id => g.tracked[id] === 0).map(id => optionLabel(name, id)) : [];
+    return `<div class="group-title">${escapeHtml(title)}<span class="updated-at">${g.trackedTotal} new card${g.trackedTotal === 1 ? '' : 's'}${since ? ' since ' + escapeHtml(new Date(since).toLocaleDateString()) : ''} · ${g.storedTotal} on server</span></div>
+    <table class="bg-table fixed"><colgroup><col style="width:30%"><col style="width:32%"><col style="width:19%"><col style="width:19%"></colgroup><thead><tr><th>Option</th><th colspan="2">New cards</th><th class="num">On server</th></tr></thead><tbody>${
+      ids.map(id => `<tr class="${g.tracked[id] === 0 && g.stored[id] === 0 ? 'zero' : ''}">
+        <td><span class="bg-name">${optionDot(name, id)}${escapeHtml(optionLabel(name, id))}</span></td>
+        <td><div class="bg-bar"><i style="width:${pct(g.tracked[id], g.trackedTotal)}%"></i></div></td>
+        <td class="num">${g.tracked[id]} <span class="updated-at">(${pct(g.tracked[id], g.trackedTotal)}%)</span></td>
+        <td class="num">${g.stored[id]} <span class="updated-at">(${pct(g.stored[id], g.storedTotal)}%)</span></td>
+      </tr>`).join('')
+    }</tbody></table>${never.length ? `<div class="never">Never chosen yet: ${escapeHtml(never.join(', '))}</div>` : ''}`;
+  }).join('');
+  el.innerHTML = html + `<div class="updated-at" style="margin-top:16px;">"New cards" counts every card people create — guests included, whose cards only live inside the link — from the day tracking of that block started. "On server" is only what's stored here (saved to an account or guest short links), all time. Only option ids are counted — never any text.</div>`;
 }
 
-// Какие фоны выбирают. Два среза (см. getBackgroundStats в db.js): "new cards"
-// — каждая созданная открытка, включая гостевые, с момента запуска подсчёта;
-// "on server" — открытки, лежащие на сервере (за аккаунтом и гостевые короткие
-// ссылки), за всё время, это единственная история до запуска подсчёта.
-function renderBackgrounds(bg){
-  const el = $('backgroundsList');
-  const trackedTotal = bg.ids.reduce((s, id) => s + bg.tracked[id], 0);
-  const storedTotal = bg.ids.reduce((s, id) => s + bg.stored[id], 0);
-  // Сортируем по числу выборов среди новых открыток, при равенстве — по
-  // сохранённым, чтобы до первых пингов список не был случайным.
-  const ids = [...bg.ids].sort((a, b) => (bg.tracked[b] - bg.tracked[a]) || (bg.stored[b] - bg.stored[a]));
-  const pct = (n, total) => total ? Math.round(n / total * 100) : 0;
-  el.innerHTML = `<table class="bg-table"><thead><tr>
-      <th>Background</th>
-      <th>New cards${bg.since ? ' since ' + escapeHtml(new Date(bg.since).toLocaleDateString()) : ''}</th>
-      <th class="num"></th>
-      <th class="num">Cards on server</th>
-    </tr></thead><tbody>${
-    ids.map(id => `<tr>
-      <td><span class="bg-name">${bgDot(id)}${escapeHtml(bgLabel(id))}</span></td>
-      <td style="width:38%"><div class="bg-bar"><i style="width:${pct(bg.tracked[id], trackedTotal)}%"></i></div></td>
-      <td class="num">${bg.tracked[id]} <span class="updated-at">(${pct(bg.tracked[id], trackedTotal)}%)</span></td>
-      <td class="num">${bg.stored[id]} <span class="updated-at">(${pct(bg.stored[id], storedTotal)}%)</span></td>
-    </tr>`).join('')
-  }</tbody></table>
-  <div class="updated-at" style="margin-top:10px;">"New cards" counts every card people create — guests included, whose cards only live inside the link — from the day tracking started${bg.since ? '' : ' (the first card created from now on starts it)'}. "Cards on server" is only what's stored here (saved to an account or guest short links), all time.</div>`;
+// Простая таблица "название — число — полоска"; rows = [[label, n], ...].
+function countRows(rows, total, opts){
+  opts = opts || {};
+  if(!rows.length) return '<div class="empty">No data yet.</div>';
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  return `<table class="bg-table fixed"><colgroup><col style="width:42%"><col style="width:36%"><col style="width:22%"></colgroup><tbody>${rows.map(([label, n]) => `<tr>
+    <td class="msg">${escapeHtml(label)}</td>
+    <td><div class="bg-bar"><i style="width:${Math.round(n / max * 100)}%"></i></div></td>
+    <td class="num">${n}${total ? ` <span class="updated-at">(${pct(n, total)}%)</span>` : ''}</td>
+  </tr>`).join('')}</tbody></table>`;
 }
+
+let audienceRange = 7;
+let lastStats = null;
+const LANG_NAMES = { ru: 'Russian', en: 'English', other: 'Other', unknown: 'Not sent' };
+function renderAudience(audience){
+  const a = audience['last' + audienceRange];
+  const totalOf = (rows) => rows.reduce((s, r) => s + r[1], 0);
+  $('audPaths').innerHTML = countRows(a.paths.map(([k, n]) => [k === '/' ? '/ (home & builder)' : k, n]), a.total);
+  $('audRefs').innerHTML = countRows(a.refs, totalOf(a.refs));
+  $('audDevices').innerHTML = countRows(a.devices.map(([k, n]) => [k === 'mobile' ? 'Phone / tablet' : 'Computer', n]), totalOf(a.devices));
+  $('audLangs').innerHTML = countRows(a.langs.map(([k, n]) => [LANG_NAMES[k] || k, n]), totalOf(a.langs));
+}
+
+const EVENT_SECTIONS = [
+  ['Builder steps opened', 'panel', { panelOccasion: 'Occasion', panelBouquet: 'Bouquet', panelMessage: 'Message', panelExtra: 'Extras' }],
+  ['Builder buttons', 'action', { random: '"Surprise me" bouquet', replay: 'Replay opening animation', flower_picker: 'Opened the flower picker', preview_open: 'Preview opened' }],
+  ['Ready-made examples picked', 'example', { love: 'Love', birthday: 'Birthday', thanks: 'Thank you', congrats: 'Congrats', justbecause: 'Just because', sorry: 'Support' }],
+  ['Sharing a finished card', 'share', { copy: 'Copy link', wa: 'WhatsApp', tg: 'Telegram', vk: 'VK', pin: 'Pinterest', native: 'System share sheet' }],
+  ['Sharing a group-card invite', 'share', { group_copy: 'Copy link', group_wa: 'WhatsApp', group_tg: 'Telegram', group_vk: 'VK' }],
+  ['What recipients do', 'viewer', { opened: 'Opened the envelope', cta_create: 'Tapped "Create your own"', garden_save: 'Saved to their garden' }],
+  ['Group card — start of the organizer path', 'group', { create_open: 'Opened the create form', login_wall: 'Hit the login wall' }]
+];
+function renderActions(events){
+  const bucket = events['last' + audienceRange] || {};
+  $('actionsList').innerHTML = EVENT_SECTIONS.map(([title, name, labels]) => {
+    const rows = Object.keys(labels).map(v => [labels[v], bucket[name + ':' + v] || 0]);
+    return `<div class="group-title">${escapeHtml(title)}</div>` + countRows(rows, 0);
+  }).join('') + '<div class="updated-at" style="margin-top:14px;">Counts of clicks and opens, not of people. Collected from the day this feature was released.</div>';
+}
+
+// Воронка групповых открыток: где именно люди отваливаются.
+function funnelRow(name, n, total, warn){
+  return `<div class="funnel-row${warn ? ' warn' : ''}"><span class="name">${escapeHtml(name)}</span><span class="n">${n}</span><div class="bg-bar"><i style="width:${pct(n, total)}%"></i></div><span class="pct">${total ? pct(n, total) + '%' : ''}</span></div>`;
+}
+function renderGroupFunnel(stats){
+  const g = stats.engagement.groups;
+  const ev = stats.events['last' + 30] || {};
+  const aud = stats.audience.last30;
+  const landing = (aud.paths.find(([k]) => k === '/group-card') || [null, 0])[1];
+  const createOpen = ev['group:create_open'] || 0;
+  const wall = ev['group:login_wall'] || 0;
+  $('groupFunnel').innerHTML = `
+    <div class="group-title">Before the card exists (last 30 days)</div>
+    ${funnelRow('Visited the /group-card page', landing, landing)}
+    ${funnelRow('Tapped "Create" while logged out → sent to register / log in', wall, landing)}
+    ${funnelRow('Saw the create form (logged in)', createOpen, landing)}
+    <div class="group-title">After the card exists (all time)</div>
+    ${funnelRow('Group cards created', g.created, g.created)}
+    ${funnelRow('Got at least one signature', g.withSignature, g.created)}
+    ${funnelRow('Closed by the organizer (sent)', g.closed, g.created)}
+    ${funnelRow('Signed but still open (organizer never closed)', g.openWithSignature, g.created, g.openWithSignature > 0)}
+    ${funnelRow('Open for 3+ days with no signatures', g.stale, g.created, g.stale > 0)}
+    <div class="updated-at" style="margin-top:12px;">${g.signatures} signatures in total · ${g.last7} created in the last 7 days.</div>`;
+}
+
+function renderFeatures(e){
+  const tile = (n, label) => `<div class="stat"><div class="n">${n}</div><div class="l">${label}</div></div>`;
+  $('featureList').innerHTML = `
+    <div class="stat-row">
+      ${tile(e.accounts.total, 'accounts')}
+      ${tile(e.accounts.last7, 'new in 7 days')}
+      ${tile(e.accounts.google, 'via Google')}
+      ${tile(e.accounts.withCards, 'accounts with a saved card')}
+    </div>
+    <div class="group-title">Cards stored on the server</div>
+    <div class="stat-row">
+      ${tile(e.cards.account, 'saved to an account')}
+      ${tile(e.cards.guestLinks, 'guest short links (30d)')}
+      ${tile(e.cards.opened, 'opened by the recipient')}
+    </div>
+    <div class="group-title">Other features</div>
+    <div class="stat-row">
+      ${tile(e.garden.entries, 'garden saves (' + e.garden.users + ' people)')}
+      ${tile(e.dates.entries, 'important dates (' + e.dates.users + ' people)')}
+    </div>`;
+}
+
+// Вкладки: запоминаем в адресе (#choices и т.п.), чтобы обновление страницы не
+// возвращало на первую.
+function showTab(name){
+  if(!document.querySelector(`.tab-panel[data-panel="${name}"]`)) name = 'overview';
+  document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.dataset.panel !== name; });
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  try{ history.replaceState(null, '', '#' + name); }catch(e){ /* ignore */ }
+}
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('.tab-btn');
+  if(b) showTab(b.dataset.tab);
+});
+$('rangeToggle').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-range]');
+  if(!b) return;
+  audienceRange = Number(b.dataset.range);
+  $('rangeToggle').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+  if(lastStats){ renderAudience(lastStats.audience); renderActions(lastStats.events); }
+});
 
 // Длинные списки (signups / cards / group cards): прокручиваемая рамка и под
 // ней "Showing N of M" + кнопки подгрузки. Автообновление раз в минуту
@@ -355,7 +504,12 @@ async function loadDashboard(){
   ]);
   currentSiteEnabled = stats.siteEnabled;
   renderTraffic(stats.traffic, stats.counts);
-  renderBackgrounds(stats.backgrounds);
+  lastStats = stats;
+  renderChoices(stats.choices);
+  renderAudience(stats.audience);
+  renderActions(stats.events);
+  renderGroupFunnel(stats);
+  renderFeatures(stats.engagement);
   renderStatus(stats.siteEnabled);
   renderRecent(stats.traffic.recent);
   renderErrors(errorsRes.errors);
@@ -374,6 +528,7 @@ async function loadTotpStatus(){
 }
 
 function showDashboard(){
+  showTab(location.hash.replace('#', '') || 'overview');
   $('loginScreen').style.display = 'none';
   $('dashboard').style.display = '';
   $('logoutBtn').style.display = '';

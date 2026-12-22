@@ -9,8 +9,16 @@ const { isNoiseClientError } = require('../clientErrorNoise');
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'change-me-to-a-long-random-string';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// Ключ подписи админского токена выводим и из JWT_SECRET, и из пароля админа.
+// Раньше брали голый JWT_SECRET, у которого есть публичное значение по умолчанию
+// ('change-me-…' из .env.example): если на сервере его забыли задать, любой мог
+// выписать себе токен {admin:true} и войти в панель вообще без пароля. Теперь без
+// знания ADMIN_PASSWORD токен не подделать, а если пароль не задан — админка
+// закрыта целиком (requireAdmin ниже).
+const JWT_SECRET = crypto.createHash('sha256')
+  .update('vivorose-admin:' + (process.env.JWT_SECRET || 'change-me-to-a-long-random-string') + ':' + ADMIN_PASSWORD)
+  .digest('hex');
 const ADMIN_COOKIE_NAME = 'vr_admin_token';
 const ADMIN_TOKEN_TTL = '12h';
 
@@ -45,6 +53,7 @@ const reportLimiter = rateLimit({
 });
 
 function requireAdmin(req, res, next){
+  if(!ADMIN_PASSWORD) return res.status(401).json({ error: 'Not authenticated' });
   const token = req.cookies && req.cookies[ADMIN_COOKIE_NAME];
   if(!token) return res.status(401).json({ error: 'Not authenticated' });
   try{
@@ -90,7 +99,7 @@ router.post('/logout', (req, res) => {
 
 router.get('/me', (req, res) => {
   const token = req.cookies && req.cookies[ADMIN_COOKIE_NAME];
-  if(!token) return res.json({ authenticated: false });
+  if(!token || !ADMIN_PASSWORD) return res.json({ authenticated: false });
   try{
     const payload = jwt.verify(token, JWT_SECRET);
     return res.json({ authenticated: !!payload.admin });
@@ -126,7 +135,10 @@ router.get('/stats', requireAdmin, (req, res) => {
   res.json({
     traffic: db.getTrafficSummary(),
     counts: db.getCounts(),
-    backgrounds: db.getBackgroundStats(),
+    choices: db.getChoiceStats(),
+    events: db.getEventStats(),
+    audience: db.getAudienceStats(),
+    engagement: db.getEngagementStats(),
     siteEnabled: db.getSiteEnabled()
   });
 });
@@ -234,7 +246,11 @@ router.post('/site-status', requireAdmin, (req, res) => {
 // Публичный эндпоинт — сюда шлёт client-side скрипт (public/script/main.js)
 // при неотловленных ошибках/rejection'ах. Без авторизации, поэтому вход
 // нарочно узкий: только текст, никаких object/JSON-тел произвольной формы.
-router.post('/report-error', reportLimiter, (req, res) => {
+// Публичный маршрут вынесен в отдельный роутер: панель живёт на скрытом адресе
+// (ADMIN_PATH, см. server/index.js), а клиентские ошибки шлёт любой посетитель
+// сайта — этот эндпоинт остаётся по старому адресу /api/admin/report-error.
+const publicRouter = express.Router();
+publicRouter.post('/report-error', reportLimiter, (req, res) => {
   const { message, stack, url, userAgent } = req.body || {};
   if(typeof message !== 'string' || !message){
     return res.status(400).json({ error: 'Invalid report' });
@@ -250,3 +266,4 @@ router.post('/report-error', reportLimiter, (req, res) => {
 });
 
 module.exports = router;
+module.exports.publicRouter = publicRouter;

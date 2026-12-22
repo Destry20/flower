@@ -16,17 +16,11 @@ const router = express.Router();
 // хранит уже готовый непрозрачный encodedData-блоб клиента, а тут сервер сам
 // накапливает структурированные данные от многих разных людей, так что
 // именно он должен проверять форму каждого значения.
-const OCCASION_IDS = ['foryou','birthday','love','thanks','congrats','sorry','justbecause'];
-const VASE_IDS = ['A','B','C','D'];
-const FLOWER_COLORS = {
-  rose: ['#C97B86','#E3B7BE','#B23A4E','#E6C88A'],
-  peony: ['#F0C9D6','#E6A6BC','#FBEAD9','#D98CAE'],
-  tulip: ['#D65B4A','#E8A03A','#B23A4E','#E6C88A'],
-  daisy: ['#FFFFFF','#E6C88A','#E3B7BE'],
-  carnation: ['#C97B86','#D65B4A','#F0C9D6','#FFFFFF'],
-  orchid: ['#B27BC9','#E8D5F0','#7A4B96'],
-  sunflower: ['#F2C94C','#E8A03A']
-};
+// Списки допустимых значений — общие с остальным сервером (server/cardOptions.js)
+// и сверяются тестом с public/script/main.js: раньше здесь жила своя копия,
+// отстала от сайта, и половину ваз/цветов/повод "Соболезнования" сервер
+// отклонял — организатор не мог создать открытку, гость не мог подписать.
+const { OCCASION_IDS, VASE_IDS, FLOWER_COLORS } = require('../cardOptions');
 // Организатор закрывает приём подписей сам, вручную (см. server/db.js) —
 // closesAt тут не то, что выбирает пользователь, а только страховка от
 // забытых черновиков, чтобы они не висели открытыми вечно.
@@ -101,7 +95,11 @@ router.post('/:shortId/join', joinLimiter, async (req, res) => {
   if(typeof message !== 'string' || !message.trim()){
     return res.status(400).json({ error: tServer(req, 'groupInvalid') });
   }
-  const allowedColors = FLOWER_COLORS[flowerType];
+  // hasOwn, а не просто FLOWER_COLORS[flowerType]: для "__proto__" / "constructor"
+  // индексация возвращала не массив, и .includes ниже кидал TypeError ВНУТРИ
+  // async-обработчика — необработанный reject, от которого процесс Node падал
+  // целиком от одного анонимного запроса.
+  const allowedColors = (typeof flowerType === 'string' && Object.hasOwn(FLOWER_COLORS, flowerType)) ? FLOWER_COLORS[flowerType] : null;
   if(!allowedColors || !allowedColors.includes(flowerColor)){
     return res.status(400).json({ error: tServer(req, 'groupInvalid') });
   }

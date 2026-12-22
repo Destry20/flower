@@ -6,6 +6,9 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {
+  BACKGROUND_IDS, CHOICE_GROUPS, recipeFromCardData, isAllowedEvent
+} = require('./cardOptions');
 
 const DATA_DIR = path.join(__dirname, 'data');
 // По умолчанию — server/data/db.json. VIVOROSE_DB_FILE переопределяет путь:
@@ -539,7 +542,43 @@ function isBotUserAgent(ua){
 const BURST_WINDOW_MS = 8000;
 const BURST_MIN_COUNT = 3;
 
-function recordVisit(path, userAgent){
+// Откуда пришли и с чего: считаем ТОЛЬКО живых (не ботов) и только агрегатами по
+// дням — страница (с /c/<id> и /group/<id> свёрнутыми в /c/* и /group/*),
+// домен источника (без пути и параметров), телефон/компьютер и язык браузера.
+// Ни IP, ни User-Agent целиком, ни id открыток не сохраняются.
+const TRAFFIC_DETAIL_DAYS = 35;
+const MAX_KEYS_PER_MAP = 60;
+function normalizeVisitPath(p){
+  if(/^\/c\/[A-Za-z0-9]+$/.test(p)) return '/c/*';
+  if(/^\/group\/[A-Za-z0-9]+$/.test(p)) return '/group/*';
+  return p;
+}
+function refererHost(referer, ownHost){
+  if(!referer) return '(direct)';
+  let host;
+  try{ host = new URL(referer).hostname.toLowerCase().replace(/^www\./, ''); }catch(e){ return 'other'; }
+  if(ownHost && host === String(ownHost).toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '')) return '(this site)';
+  return /^[a-z0-9.-]{1,60}$/.test(host) ? host : 'other';
+}
+function bumpCapped(map, key){
+  if(!Object.prototype.hasOwnProperty.call(map, key) && Object.keys(map).length >= MAX_KEYS_PER_MAP) key = 'other';
+  map[key] = (map[key] || 0) + 1;
+}
+function recordVisitDetail(dayStr, path, userAgent, extra){
+  if(!data.traffic.detail) data.traffic.detail = {};
+  const d = data.traffic.detail[dayStr] || (data.traffic.detail[dayStr] = { paths: {}, refs: {}, devices: {}, langs: {} });
+  bumpCapped(d.paths, normalizeVisitPath(path));
+  bumpCapped(d.refs, refererHost(extra.referer, extra.host));
+  bumpCapped(d.devices, /Mobi|Android|iPhone|iPad/i.test(userAgent || '') ? 'mobile' : 'desktop');
+  const lang = String(extra.acceptLanguage || '').slice(0, 2).toLowerCase();
+  bumpCapped(d.langs, lang === 'ru' || lang === 'en' ? lang : (lang ? 'other' : 'unknown'));
+  const cutoff = dayKey(Date.now() - TRAFFIC_DETAIL_DAYS * 24 * 60 * 60 * 1000);
+  for(const k of Object.keys(data.traffic.detail)){
+    if(k < cutoff) delete data.traffic.detail[k];
+  }
+}
+
+function recordVisit(path, userAgent, extra = {}){
   const now = Date.now();
   const key = dayKey(now);
   const bot = isBotUserAgent(userAgent);
@@ -547,6 +586,7 @@ function recordVisit(path, userAgent){
     data.traffic.byDayBot[key] = (data.traffic.byDayBot[key] || 0) + 1;
   } else {
     data.traffic.byDay[key] = (data.traffic.byDay[key] || 0) + 1;
+    recordVisitDetail(key, path, userAgent, extra);
   }
   const burstSiblings = data.traffic.recent.filter(v => v.path === path && now - v.ts <= BURST_WINDOW_MS);
   const suspicious = burstSiblings.length + 1 >= BURST_MIN_COUNT;
@@ -585,6 +625,75 @@ function getTrafficSummary(){
   };
 }
 
+function topN(map, n){
+  return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+function sumDetail(days, field){
+  const out = {};
+  const from = dayKey(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
+  for(const [day, d] of Object.entries(data.traffic.detail || {})){
+    if(day < from || !d[field]) continue;
+    for(const [k, n] of Object.entries(d[field])) out[k] = (out[k] || 0) + n;
+  }
+  return out;
+}
+// Топ страниц / источников / устройств / языков живых посетителей за 7 и 30 дней.
+function getAudienceStats(){
+  const result = {};
+  for(const days of [7, 30]){
+    const devices = sumDetail(days, 'devices');
+    const langs = sumDetail(days, 'langs');
+    const paths = sumDetail(days, 'paths');
+    result['last' + days] = {
+      total: Object.values(paths).reduce((s, n) => s + n, 0),
+      paths: topN(paths, 12),
+      refs: topN(sumDetail(days, 'refs'), 10),
+      devices: topN(devices, 4),
+      langs: topN(langs, 4)
+    };
+  }
+  return result;
+}
+
+// Чем люди пользуются кроме "собрать открытку": данные только из самой базы.
+function getEngagementStats(){
+  const now = Date.now();
+  const WEEK = 7 * 24 * 60 * 60 * 1000;
+  const accountCards = data.cards.filter(c => c.userId);
+  const distinct = (list, f) => new Set(list.map(f)).size;
+  const groups = data.groupCards;
+  const withSig = groups.filter(g => g.contributions.length > 0);
+  const closed = groups.filter(g => isGroupCardClosed(g));
+  // "Зависла": открыта дольше 3 суток и никто не подписал
+  const stale = groups.filter(g => !isGroupCardClosed(g) && g.contributions.length === 0 && now - g.createdAt > 3 * 24 * 60 * 60 * 1000);
+  // "Подписана, но не закрыта": подписи есть, организатор так и не закрыл
+  const openWithSig = groups.filter(g => !isGroupCardClosed(g) && g.contributions.length > 0);
+  return {
+    accounts: {
+      total: data.users.length,
+      last7: data.users.filter(u => now - u.createdAt <= WEEK).length,
+      google: data.users.filter(u => u.provider === 'google').length,
+      withCards: distinct(accountCards, c => c.userId)
+    },
+    cards: {
+      account: accountCards.length,
+      guestLinks: data.cards.length - accountCards.length,
+      opened: data.cards.filter(c => c.openedAt).length
+    },
+    groups: {
+      created: groups.length,
+      last7: groups.filter(g => now - g.createdAt <= WEEK).length,
+      withSignature: withSig.length,
+      openWithSignature: openWithSig.length,
+      closed: closed.length,
+      stale: stale.length,
+      signatures: groups.reduce((s, g) => s + g.contributions.length, 0)
+    },
+    garden: { entries: data.savedCards.length, users: distinct(data.savedCards, e => e.userId) },
+    dates: { entries: data.dates.length, users: distinct(data.dates, d => d.userId) }
+  };
+}
+
 /* ---------------- admin: client-side error reports ---------------- */
 
 function recordClientError({ message, stack, url, userAgent }){
@@ -617,8 +726,17 @@ function clearClientErrors(){
 // (data.cards.length) — это раньше и показывалось в админке как "cards
 // created", хотя гостевые открытки (большинство трафика) в него не попадали
 // вообще, потому что никогда не долетают до сервера как данные.
+// data.cards хранит и карточки за аккаунтом, и гостевые короткие ссылки
+// (userId === null, живут 30 дней, см. routes/guestCards.js) — раньше все они
+// считались "сохранёнными за аккаунтом", и цифра в админке завышалась в разы.
 function getCounts(){
-  return { users: data.users.length, cards: getCardsCreatedTotal(), cardsSaved: data.cards.length };
+  const guestLinks = data.cards.filter(c => !c.userId).length;
+  return {
+    users: data.users.length,
+    cards: getCardsCreatedTotal(),
+    cardsSaved: data.cards.length - guestLinks,
+    cardsGuestLinks: guestLinks
+  };
 }
 
 /* ---------------- public "cards created" counter ---------------- */
@@ -627,59 +745,138 @@ function getCardsCreatedTotal(){
   return data.meta.cardsCreatedTotal || 0;
 }
 // Клиент зовёт это при успешном создании ЛЮБОЙ открытки — гостевой или
-// сохранённой за аккаунтом (см. server/routes/stats.js) — просто "пинг",
-// без данных самой открытки, поэтому гостевую приватность это не нарушает.
-// Фоны открыток — тот же список id, что и BACKGROUNDS в public/script/main.js
-// (и тот же порядок: первый — запасной вариант для неизвестного/пустого id,
-// см. sanitizeCardData на клиенте). Белый список нужен, чтобы публичный пинг
-// ниже не мог раздуть data.meta произвольными ключами.
-const BACKGROUND_IDS = ['cream', 'blush', 'sage', 'night', 'snow', 'newyear', 'sakura', 'sunset'];
-
-// Клиент зовёт это при успешном создании ЛЮБОЙ открытки — гостевой или
 // сохранённой за аккаунтом (см. server/routes/stats.js) — просто "пинг".
-// Вместе с ним приходит только id выбранного фона (не текст и не получатель):
-// длинные гостевые ссылки (?data=) живут целиком в самой ссылке и до сервера
-// не долетают, и это единственный способ понять, какие фоны люди реально
-// выбирают. Старый кэшнутый
-// клиент шлёт пинг без фона — тогда просто считаем открытку, как раньше.
-function incrementCardsCreated(background){
+// Вместе с ним приходят только id из белых списков (server/cardOptions.js):
+// фон и "рецепт" (повод, ваза, конверт, какие виды цветов и т.п.) — без текста,
+// имён и адресатов. Гостевые открытки живут целиком в ссылке и до сервера не
+// долетают, и это единственный способ понять, что люди реально выбирают.
+// Старый кэшнутый клиент шлёт пинг вообще без этого — тогда просто считаем
+// открытку, как раньше.
+function incrementCardsCreated(background, recipe){
   data.meta.cardsCreatedTotal = (data.meta.cardsCreatedTotal || 0) + 1;
   if(BACKGROUND_IDS.includes(background)){
     if(!data.meta.backgroundCounts) data.meta.backgroundCounts = {};
     data.meta.backgroundCounts[background] = (data.meta.backgroundCounts[background] || 0) + 1;
     if(!data.meta.backgroundCountsSince) data.meta.backgroundCountsSince = Date.now();
   }
+  if(recipe) recordChoices(recipe);
   persist();
   return data.meta.cardsCreatedTotal;
 }
 
-// Фон конкретной сохранённой на сервере открытки (аккаунтной или гостевой
-// короткой ссылки) — он лежит внутри encodedData. Битые/старые данные и
-// неизвестный id откатываем на первый фон — как делает клиент при открытии.
-function cardBackground(card){
-  try{
-    const bg = JSON.parse(Buffer.from(card.encodedData, 'base64url').toString('utf8')).background;
-    return BACKGROUND_IDS.includes(bg) ? bg : BACKGROUND_IDS[0];
-  }catch(e){
-    return BACKGROUND_IDS[0];
-  }
+// recipe — уже прошедший recipeFromCardData (только значения из белых списков),
+// поэтому ключи в счётчиках не могут быть произвольными.
+function recordChoices(recipe){
+  const counts = data.meta.choiceCounts || (data.meta.choiceCounts = { cards: 0 });
+  counts.cards = (counts.cards || 0) + 1;
+  if(!data.meta.choiceCountsSince) data.meta.choiceCountsSince = Date.now();
+  const bump = (group, id) => {
+    if(!id || !CHOICE_GROUPS[group].includes(id)) return;
+    const g = counts[group] || (counts[group] = {});
+    g[id] = (g[id] || 0) + 1;
+  };
+  for(const group of ['occasion', 'vase', 'envelope', 'font', 'melody', 'ribbon', 'variety', 'size']) bump(group, recipe[group]);
+  recipe.flowers.forEach(type => bump('flower', type));
+  recipe.features.forEach(f => bump('feature', f));
 }
 
-// Для блока "Card backgrounds" в админке. Два разных среза, и они не заменяют
+// Содержимое сохранённой на сервере открытки (аккаунтной или гостевой короткой
+// ссылки) лежит в encodedData. Битые/старые данные → null.
+function decodeStoredCard(card){
+  try{
+    return JSON.parse(Buffer.from(card.encodedData, 'base64url').toString('utf8'));
+  }catch(e){
+    return null;
+  }
+}
+// Фон конкретной сохранённой открытки; неизвестный id откатываем на первый фон,
+// как делает клиент при открытии.
+function cardBackground(card){
+  return recipeFromCardData(decodeStoredCard(card)).background;
+}
+
+// Для блоков "что выбирают" в админке. Два разных среза, и они не заменяют
 // друг друга:
-//  - tracked: каждая НОВАЯ открытка (включая гостевые, которые нигде кроме
-//    ссылки не лежат) с момента, когда пинг стал присылать фон (since);
+//  - tracked: каждая НОВАЯ открытка (включая гостевые, которых нигде кроме
+//    ссылки нет) с момента, когда пинг стал присылать данные (since);
 //  - stored: открытки, которые лежат на сервере (за аккаунтом + гостевые
 //    короткие ссылки), за всё время — для истории до появления пинга.
-function getBackgroundStats(){
-  const tracked = {};
-  const stored = {};
-  for(const id of BACKGROUND_IDS){
-    tracked[id] = (data.meta.backgroundCounts && data.meta.backgroundCounts[id]) || 0;
-    stored[id] = 0;
+// Возвращаем ВСЕ варианты каждой группы, в том числе с нулём: по нулям видно,
+// что люди не выбирают.
+function getChoiceStats(){
+  const groups = {};
+  for(const [name, ids] of Object.entries(CHOICE_GROUPS)){
+    const tracked = {};
+    const stored = {};
+    for(const id of ids){ tracked[id] = 0; stored[id] = 0; }
+    groups[name] = { ids, tracked, stored, trackedTotal: 0, storedTotal: 0 };
   }
-  for(const c of data.cards) stored[cardBackground(c)]++;
-  return { since: data.meta.backgroundCountsSince || null, ids: BACKGROUND_IDS, tracked, stored };
+  // tracked: фон копится в своём (исторически первом) счётчике, остальное — в choiceCounts
+  const bgCounts = data.meta.backgroundCounts || {};
+  for(const id of BACKGROUND_IDS){
+    groups.background.tracked[id] = bgCounts[id] || 0;
+    groups.background.trackedTotal += bgCounts[id] || 0;
+  }
+  const cc = data.meta.choiceCounts || {};
+  for(const [name, g] of Object.entries(groups)){
+    if(name === 'background') continue;
+    for(const id of g.ids) g.tracked[id] = (cc[name] && cc[name][id]) || 0;
+    g.trackedTotal = cc.cards || 0;
+  }
+  // stored
+  for(const card of data.cards){
+    const r = recipeFromCardData(decodeStoredCard(card));
+    for(const name of ['occasion', 'vase', 'envelope', 'background', 'font', 'melody', 'ribbon']) groups[name].stored[r[name]]++;
+    r.flowers.forEach(t => groups.flower.stored[t]++);
+    if(r.variety) groups.variety.stored[r.variety]++;
+    if(r.size) groups.size.stored[r.size]++;
+    r.features.forEach(f => groups.feature.stored[f]++);
+  }
+  for(const g of Object.values(groups)) g.storedTotal = data.cards.length;
+  return {
+    since: data.meta.choiceCountsSince || null,
+    backgroundSince: data.meta.backgroundCountsSince || null,
+    groups
+  };
+}
+// Тонкая обёртка оставлена для совместимости (тесты, раньше был отдельный блок).
+function getBackgroundStats(){
+  const g = getChoiceStats().groups.background;
+  return { since: data.meta.backgroundCountsSince || null, ids: g.ids, tracked: g.tracked, stored: g.stored };
+}
+
+/* ---------------- admin: события "что делают на сайте" ---------------- */
+// Публичный POST /api/stats/event (белый список в server/cardOptions.js) — просто
+// счётчики по дням: какие шаги конструктора открывают, чем делятся, что делает
+// получатель. Ни IP, ни идентификатора человека не хранится.
+const EVENT_RETENTION_DAYS = 60;
+function recordEvent(name, value){
+  if(!isAllowedEvent(name, value)) return false;
+  const now = Date.now();
+  const day = dayKey(now);
+  if(!data.traffic.events) data.traffic.events = {};
+  const bucket = data.traffic.events[day] || (data.traffic.events[day] = {});
+  const key = name + ':' + value;
+  bucket[key] = (bucket[key] || 0) + 1;
+  const cutoff = dayKey(now - EVENT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  for(const d of Object.keys(data.traffic.events)){
+    if(d < cutoff) delete data.traffic.events[d];
+  }
+  persist();
+  return true;
+}
+function sumDays(byDay, days){
+  const out = {};
+  if(!byDay) return out;
+  const from = dayKey(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
+  for(const [day, bucket] of Object.entries(byDay)){
+    if(day < from) continue;
+    for(const [k, n] of Object.entries(bucket)) out[k] = (out[k] || 0) + n;
+  }
+  return out;
+}
+function getEventStats(){
+  return { last7: sumDays(data.traffic.events, 7), last30: sumDays(data.traffic.events, 30) };
 }
 // query — необязательный поиск по email/имени (регистронезависимо, простое
 // includes, не полнотекстовый поиск — база маленькая, до сотен записей,
@@ -865,7 +1062,8 @@ module.exports = {
   recordVisit, getTrafficSummary,
   recordClientError, listClientErrors, clearClientErrors, deleteClientError,
   getCounts, listRecentUsers, listRecentCards, listRecentGroupCards,
-  pageRecentUsers, pageRecentCards, pageRecentGroupCards, getBackgroundStats,
+  pageRecentUsers, pageRecentCards, pageRecentGroupCards, getBackgroundStats, getChoiceStats,
+  recordEvent, getEventStats, getAudienceStats, getEngagementStats,
   adminDeleteCard, adminDeleteGroupCard, adminDeleteUser,
   getAdminTotp, setAdminTotpPending, confirmAdminTotp, disableAdminTotp,
   getCardsCreatedTotal, incrementCardsCreated,

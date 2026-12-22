@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
+const { recipeFromCardData } = require('../cardOptions');
 
 const router = express.Router();
 
@@ -17,17 +18,34 @@ const limiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false
 });
+// События (шаги конструктора, шеринг, действия получателя) приходят чаще, чем
+// "создана открытка", — у них свой, более широкий лимит.
+const eventLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+router.post('/event', eventLimiter, (req, res) => {
+  const { name, value } = req.body || {};
+  const ok = typeof name === 'string' && typeof value === 'string' && db.recordEvent(name, value);
+  res.status(ok ? 201 : 204).end();
+});
+
 router.use(limiter);
 
 router.get('/', (req, res) => {
   res.json({ cardsCreated: db.getCardsCreatedTotal() });
 });
 
-// Тело необязательно: {background: '<id>'} — только id фона из белого списка в
-// db.js (всё остальное там же молча отбрасывается), текста открытки здесь нет.
+// Тело необязательно: {background, recipe} — только id из белых списков
+// (server/cardOptions.js; recipeFromCardData отбрасывает всё остальное), текста
+// открытки, имён и адресатов здесь нет.
 router.post('/card-created', (req, res) => {
-  const background = req.body && typeof req.body.background === 'string' ? req.body.background : undefined;
-  const cardsCreated = db.incrementCardsCreated(background);
+  const body = req.body || {};
+  const background = typeof body.background === 'string' ? body.background : undefined;
+  const recipe = body.recipe && typeof body.recipe === 'object' && !Array.isArray(body.recipe) ? recipeFromCardData(body.recipe) : null;
+  const cardsCreated = db.incrementCardsCreated(background, recipe);
   res.status(201).json({ cardsCreated });
 });
 

@@ -26,6 +26,14 @@ const { GOOGLE_REGIONAL_IMG_SOURCES } = require('./googleDomains');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Страховка: ошибка внутри async-обработчика Express не ловит сам, и с Node 15+
+// такой необработанный reject валит весь процесс (так сервер падал от одного
+// запроса с flowerType="__proto__", см. routes/group.js). Корень чиним на месте,
+// а это — чтобы будущая похожая ошибка попала в лог, а не уронила сайт.
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err);
+});
 // Наружу отдаём только public/ — там нет .env, исходников server/ и файла
 // базы данных. Раздавать весь корень проекта через express.static было бы
 // дырой: любой смог бы скачать /.env (JWT_SECRET) или /server/data/db.json
@@ -206,7 +214,11 @@ for(const [dir, prefix] of [['blog', '/blog/'], ['blog/en', '/blog/en/']]){
 }
 app.use((req, res, next) => {
   if(req.method === 'GET' && (REAL_PAGE_RE.test(req.path) || BLOG_ARTICLE_PATHS.has(req.path))){
-    db.recordVisit(req.path, req.get('user-agent'));
+    db.recordVisit(req.path, req.get('user-agent'), {
+      referer: req.get('referer'),
+      host: req.get('host'),
+      acceptLanguage: req.get('accept-language')
+    });
   }
   next();
 });
@@ -215,7 +227,7 @@ app.use((req, res, next) => {
 // /api/admin всегда пропускаем — иначе включить сайт обратно стало бы неоткуда.
 app.use((req, res, next) => {
   if(db.getSiteEnabled()) return next();
-  if(req.path.startsWith('/admin') || req.path.startsWith('/api/admin')) return next();
+  if(req.path.startsWith(ADMIN_PATH) || req.path.startsWith('/api/admin')) return next();
   if(req.path.startsWith('/api')){
     return res.status(503).json({ error: 'Site is temporarily unavailable' });
   }
@@ -247,7 +259,28 @@ app.get('/api/config', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/cards', cardsRoutes);
 app.use('/api/guest-cards', guestCardsRoutes);
-app.use('/api/admin', adminRoutes);
+// Панель администратора живёт не на очевидном /admin, а на адресе из переменной
+// окружения ADMIN_PATH (например /panel-x7k2m9qa). Страница и её API — по одному
+// и тому же префиксу (страница сама берёт адрес API из своего URL). Пока
+// ADMIN_PATH не задан, всё работает как раньше: /admin. Когда задан — /admin
+// и всё под ним отвечают обычным 404. Это не замена паролю и 2FA, а ещё один
+// слой: ботам, сканирующим /admin, панель просто не на что искать.
+// Публичным остаётся только приём клиентских ошибок (/api/admin/report-error).
+const ADMIN_PATH_RAW = process.env.ADMIN_PATH || '';
+const ADMIN_PATH = /^\/[A-Za-z0-9_-]{8,64}$/.test(ADMIN_PATH_RAW) ? ADMIN_PATH_RAW : '/admin';
+if(ADMIN_PATH_RAW && ADMIN_PATH === '/admin'){
+  console.warn('[admin] ADMIN_PATH игнорируется: нужен путь вида /panel-x7k2m9qa (латиница, цифры, - и _, от 8 до 64 символов после "/").');
+}
+if(ADMIN_PATH !== '/admin'){
+  // Без этого express.static(public) ниже отдал бы папку public/admin по /admin.
+  app.use((req, res, next) => (/^\/admin(\/|$)/i.test(req.path) ? res.status(404).type('text').send('Not found') : next()));
+}
+app.use('/api/admin', adminRoutes.publicRouter);
+app.use(ADMIN_PATH + '/api', adminRoutes);
+app.use(ADMIN_PATH, (req, res, next) => {
+  res.set({ 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Cache-Control': 'no-store' });
+  next();
+}, express.static(path.join(PUBLIC_DIR, 'admin'), { index: 'index.html' }));
 app.use('/api/share', shareRoutes);
 app.use('/api/group', groupRoutes);
 app.use('/api/stats', statsRoutes);
