@@ -36,6 +36,14 @@
      срабатывали: ряд наследовал высоту 80px, подписи уезжали вниз и были крупными. */
   .bars.lbl{ height:auto; align-items:flex-start; margin-top:6px; }
   .bars.lbl div{ flex:1; text-align:center; font-size:11px; color:#8a7b6a; white-space:nowrap; }
+  .bars.lbl small{ display:block; font-size:10.5px; color:#4f6246; margin-top:1px; }
+  /* тёмная часть столбца — "подтверждено браузером" (JS реально выполнился), светлая — все просмотры */
+  .bars .bar b.conf{ position:absolute; left:0; right:0; bottom:0; max-height:100%; background:#4f6246; border-radius:3px 3px 0 0; }
+  .legend{ display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:#8a7b6a; margin-top:10px; }
+  .legend i{ display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .verdict-bad{ color:#a3342a; font-weight:600; }
+  .verdict-warn{ color:#a3691a; font-weight:600; }
+  .verdict-ok{ color:#4f6246; }
   .tabs{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:12px; position:sticky; top:0; background:var(--bg); z-index:5; padding-top:8px; }
   .tab-btn{ background:transparent; color:var(--ink); border:1px solid var(--border); padding:7px 14px; font-size:13.5px; border-radius:999px; }
   .tab-btn:hover{ border-color:var(--ink); }
@@ -171,6 +179,7 @@
         <h2>Traffic</h2>
         <div class="stat-row">
           <div class="stat"><div class="n" id="statToday">—</div><div class="l">views today</div></div>
+          <div class="stat"><div class="n" id="statConfirmedToday">—</div><div class="l">confirmed by a real browser today</div></div>
           <div class="stat"><div class="n" id="statTotal">—</div><div class="l">views (90d)</div></div>
           <div class="stat"><div class="n" id="statUsers">—</div><div class="l">accounts</div></div>
           <div class="stat"><div class="n" id="statCards">—</div><div class="l">cards created (total)</div></div>
@@ -180,7 +189,8 @@
         </div>
         <div class="bars" id="trafficBars"></div>
         <div class="bars lbl" id="trafficLabels"></div>
-        <div class="updated-at" style="margin-top:10px;">"Views" above are real visitors only — bot/crawler traffic is counted separately and excluded from these numbers. Days are UTC.</div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>views (page loads whose browser name doesn't look like a robot)</span><span><i style="background:#4f6246"></i>✓ confirmed: the page's JavaScript really ran in a browser</span></div>
+        <div class="updated-at" id="confirmNote" style="margin-top:8px;"></div>
       </div>
 
       <div class="card">
@@ -207,8 +217,12 @@
 
     <!-- ===== Audience & actions ===== -->
     <section class="tab-panel" data-panel="activity" hidden>
+      <div class="card">
+        <h2>Real browsers vs. robots in disguise (last 7 days)</h2>
+        <div id="browserCheck"></div>
+      </div>
       <div class="row-between" style="margin-bottom:12px;">
-        <span class="updated-at">Live visitors only (bots excluded). No IPs or personal data are stored for these numbers.</span>
+        <span class="updated-at">Only visits confirmed by a real browser (JavaScript ran) — robots in disguise are not in these numbers. No IPs or personal data are stored.</span>
         <span class="range-toggle" id="rangeToggle">
           <button data-range="7" class="active">7 days</button>
           <button data-range="30">30 days</button>
@@ -326,6 +340,6 @@
 <!-- ?v=: другая строка запроса = другой ключ кэша (Cloudflare держит JS по 4 часа и игнорирует no-cache);
      без неё браузер мог бы взять старый admin.js, который ходит на прежний адрес API. При следующих
      изменениях панели поднимайте номер. -->
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=4"></script>
 </body>
 </html>

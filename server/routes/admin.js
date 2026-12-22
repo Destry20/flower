@@ -138,6 +138,7 @@ router.get('/stats', requireAdmin, (req, res) => {
     choices: db.getChoiceStats(),
     events: db.getEventStats(),
     audience: db.getAudienceStats(),
+    browserCheck: db.getBrowserCheck(),
     engagement: db.getEngagementStats(),
     siteEnabled: db.getSiteEnabled()
   });

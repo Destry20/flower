@@ -455,15 +455,16 @@ test('recordEvent only accepts whitelisted name/value pairs and getEventStats su
   assert.ok(after.last30['share:wa'] >= after.last7['share:wa']);
 });
 
-test('audience stats: live visitors only, paths collapsed, only the referrer HOST kept', () => {
+test('audience stats come from browser-confirmed visits: paths collapsed, only the referrer HOST kept', () => {
   const MOBILE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+  const DESK = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
   const b = db.getAudienceStats().last7;
   const count = (rows, key) => (rows.find(r => r[0] === key) || [null, 0])[1];
-  db.recordVisit('/c/AbC123', MOBILE, { referer: 'https://www.google.com/search?q=my-secret-query', host: 'vivorose.com', acceptLanguage: 'ru-RU,ru;q=0.9' });
-  db.recordVisit('/c/ZzZ999', MOBILE, { referer: 'https://t.me/someone', host: 'vivorose.com', acceptLanguage: 'en-US' });
-  db.recordVisit('/c/AbC123', 'Googlebot/2.1 (+http://www.google.com/bot.html)', { referer: 'https://bot.example/', host: 'vivorose.com', acceptLanguage: 'en' });
-  db.recordVisit('/', 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', { host: 'vivorose.com' });
-  db.recordVisit('/', 'Mozilla/5.0 (Windows NT 10.0) Chrome/120', { referer: 'https://vivorose.com/blog/', host: 'vivorose.com' });
+  db.recordPageConfirm('/c/AbC123', MOBILE, { referer: 'https://www.google.com/search?q=my-secret-query', host: 'vivorose.com', acceptLanguage: 'ru-RU,ru;q=0.9' });
+  db.recordPageConfirm('/c/ZzZ999', MOBILE, { referer: 'https://t.me/someone', host: 'vivorose.com', acceptLanguage: 'en-US' });
+  db.recordPageConfirm('/c/AbC123', 'Googlebot/2.1 (+http://www.google.com/bot.html)', { referer: 'https://bot.example/', host: 'vivorose.com', acceptLanguage: 'en' });
+  db.recordPageConfirm('/', DESK, { host: 'vivorose.com' });
+  db.recordPageConfirm('/', DESK, { referer: 'https://vivorose.com/blog/', host: 'vivorose.com' });
   const a = db.getAudienceStats().last7;
   assert.equal(count(a.paths, '/c/*'), count(b.paths, '/c/*') + 2, 'both card links collapse into /c/*, bot excluded');
   assert.equal(count(a.paths, '/'), count(b.paths, '/') + 2);
@@ -476,8 +477,46 @@ test('audience stats: live visitors only, paths collapsed, only the referrer HOS
   assert.equal(count(a.langs, 'ru'), count(b.langs, 'ru') + 1);
   assert.equal(JSON.stringify(a).includes('my-secret-query'), false);
   // враждебный Referer не может подменить прототип/раздуть ключи
-  db.recordVisit('/', MOBILE, { referer: 'https://__proto__/', host: 'vivorose.com' });
-  db.recordVisit('/', MOBILE, { referer: 'not a url at all', host: 'vivorose.com' });
+  db.recordPageConfirm('/', MOBILE, { referer: 'https://__proto__/', host: 'vivorose.com' });
+  db.recordPageConfirm('/', MOBILE, { referer: 'not a url at all', host: 'vivorose.com' });
+});
+
+test('a plain page request no longer feeds the audience (only a browser-confirmed visit does)', () => {
+  const DESK = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+  const total = () => db.getAudienceStats().last7.total;
+  const before = total();
+  db.recordVisit('/', DESK, { referer: 'https://spam.example/', host: 'vivorose.com' });
+  assert.equal(total(), before, 'a bare GET with a browser-like name is not enough to count as a person');
+});
+
+test('recordPageConfirm: confirmed counter, bots by name excluded, browser check exposes robots in disguise', () => {
+  const GOOD = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+  const FAKE = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.97 Safari/537.36';
+  // первое подтверждение запускает сравнение по типам браузера (jsSince)
+  db.recordPageConfirm('/', GOOD, { host: 'vivorose.com' });
+  const start = db.getTrafficSummary();
+  const startCheck = db.getBrowserCheck();
+  assert.ok(start.confirmedSince, 'confirmed counting has a start date');
+  const fam = (check, name) => check.families.find(f => f.name === name) || { views: 0, confirmed: 0 };
+
+  // 10 заходов "под Chrome 83 на Linux" без единого пинга (бот в маске) и 4 живых
+  for(let i = 0; i < 10; i++) db.recordVisit('/', FAKE, { host: 'vivorose.com' });
+  for(let i = 0; i < 4; i++){ db.recordVisit('/', GOOD, { host: 'vivorose.com' }); db.recordPageConfirm('/', GOOD, { host: 'vivorose.com' }); }
+  // по имени бот, но JavaScript выполнил (как Googlebot): человеком не считается
+  assert.equal(db.recordPageConfirm('/', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', {}), false);
+
+  const end = db.getTrafficSummary();
+  assert.equal(end.todayConfirmed, start.todayConfirmed + 4);
+  assert.equal(end.totalConfirmed, start.totalConfirmed + 4);
+  assert.equal(end.today, start.today + 14, 'views by name still count every human-looking request');
+
+  const check = db.getBrowserCheck();
+  assert.equal(fam(check, 'Chrome 83 · Linux').views - fam(startCheck, 'Chrome 83 · Linux').views, 10);
+  assert.equal(fam(check, 'Chrome 83 · Linux').confirmed, fam(startCheck, 'Chrome 83 · Linux').confirmed, 'no pings from the fake browser');
+  assert.equal(fam(check, 'Chrome 130 · Windows').confirmed - fam(startCheck, 'Chrome 130 · Windows').confirmed, 4);
+  assert.equal(check.families[0].name, 'Chrome 83 · Linux', 'the family with the biggest views-vs-confirmed gap comes first');
+  assert.ok(check.botsRunningJs.some(([name]) => /Googlebot/.test(name)), 'bots that ran JS are listed for review');
+  assert.equal(JSON.stringify(check).includes('Win64'), false, 'raw User-Agent strings of visitors are not stored');
 });
 
 test('getEngagementStats describes the group-card funnel', () => {

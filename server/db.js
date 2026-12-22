@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const {
   BACKGROUND_IDS, CHOICE_GROUPS, recipeFromCardData, isAllowedEvent
 } = require('./cardOptions');
+const { isBotUserAgent, browserFamily } = require('./botUserAgent');
 
 const DATA_DIR = path.join(__dirname, 'data');
 // По умолчанию — server/data/db.json. VIVOROSE_DB_FILE переопределяет путь:
@@ -513,19 +514,9 @@ function dayKey(ts){
   return new Date(ts).toISOString().slice(0, 10);
 }
 
-// Грубая, но практичная эвристика — по User-Agent нельзя доказать бота
-// (подделывается тривиально), но для админ-панели важно не строгое
-// доказательство, а "на глаз" отделить очевидных ботов/краулеров от реальных
-// посетителей. Сюда попадают: поисковые роботы, боты предпросмотра ссылок
-// в мессенджерах/соцсетях (именно они и дёргают "/" и "/c/<id>" — те же
-// страницы, что смотрят живые люди, поэтому раньше смешивались с реальным
-// трафиком), и типовые consej/скрипт-клиенты. Отсутствие User-Agent тоже
-// считаем ботом — настоящие браузеры его всегда посылают.
-const BOT_UA_RE = /bot|spider|crawl|slurp|facebookexternalhit|whatsapp|telegrambot|discordbot|slackbot|vkshare|redditbot|skypeuripreview|applebot|preview|headless|curl|wget|python-requests|go-http-client|okhttp|node-fetch|axios\/|postmanruntime|ahrefsbot|semrushbot|mj12bot|dotbot|petalbot|bingpreview/i;
-function isBotUserAgent(ua){
-  if(!ua) return true;
-  return BOT_UA_RE.test(ua);
-}
+// Бот или человек по User-Agent — server/botUserAgent.js (грубый первый фильтр).
+// Второй, надёжный — recordPageConfirm ниже: пинг из браузера, где реально
+// выполнился JavaScript.
 
 // Считаем только "просмотры страниц" (см. вызов в server/index.js) — не каждый
 // запрос подряд, иначе один визит раздувался бы в десятки записей за счёт
@@ -565,17 +556,43 @@ function bumpCapped(map, key){
   map[key] = (map[key] || 0) + 1;
 }
 function recordVisitDetail(dayStr, path, userAgent, extra){
-  if(!data.traffic.detail) data.traffic.detail = {};
-  const d = data.traffic.detail[dayStr] || (data.traffic.detail[dayStr] = { paths: {}, refs: {}, devices: {}, langs: {} });
+  if(!data.traffic.detailJs) data.traffic.detailJs = {};
+  const d = data.traffic.detailJs[dayStr] || (data.traffic.detailJs[dayStr] = { paths: {}, refs: {}, devices: {}, langs: {} });
   bumpCapped(d.paths, normalizeVisitPath(path));
   bumpCapped(d.refs, refererHost(extra.referer, extra.host));
   bumpCapped(d.devices, /Mobi|Android|iPhone|iPad/i.test(userAgent || '') ? 'mobile' : 'desktop');
   const lang = String(extra.acceptLanguage || '').slice(0, 2).toLowerCase();
   bumpCapped(d.langs, lang === 'ru' || lang === 'en' ? lang : (lang ? 'other' : 'unknown'));
   const cutoff = dayKey(Date.now() - TRAFFIC_DETAIL_DAYS * 24 * 60 * 60 * 1000);
-  for(const k of Object.keys(data.traffic.detail)){
-    if(k < cutoff) delete data.traffic.detail[k];
+  for(const k of Object.keys(data.traffic.detailJs)){
+    if(k < cutoff) delete data.traffic.detailJs[k];
   }
+}
+
+// Таблица "Browser check": по каждому ТИПУ браузера ("Chrome 120 · Windows") —
+// сколько "просмотров" (запросов страницы с человеческим User-Agent) и сколько из
+// них подтверждено пингом из браузера. Тип, у которого подтверждено заметно меньше,
+// чем просмотров, — это бот в маске браузера. Значений мало, и это не сырой
+// User-Agent, а обобщение (браузер + версия + ОС), — личных данных тут нет.
+const UA_STATS_DAYS = 8;
+function bumpFamily(field, dayStr, key){
+  const traffic = data.traffic;
+  if(!traffic[field]) traffic[field] = {};
+  const m = traffic[field][dayStr] || (traffic[field][dayStr] = {});
+  bumpCapped(m, key);
+  const cutoff = dayKey(Date.now() - UA_STATS_DAYS * 24 * 60 * 60 * 1000);
+  for(const k of Object.keys(traffic[field])){
+    if(k < cutoff) delete traffic[field][k];
+  }
+}
+function sumFamilyMaps(field, days){
+  const out = {};
+  const from = dayKey(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
+  for(const [day, m] of Object.entries((data.traffic && data.traffic[field]) || {})){
+    if(day < from) continue;
+    for(const [k, n] of Object.entries(m)) out[k] = (out[k] || 0) + n;
+  }
+  return out;
 }
 
 function recordVisit(path, userAgent, extra = {}){
@@ -586,7 +603,10 @@ function recordVisit(path, userAgent, extra = {}){
     data.traffic.byDayBot[key] = (data.traffic.byDayBot[key] || 0) + 1;
   } else {
     data.traffic.byDay[key] = (data.traffic.byDay[key] || 0) + 1;
-    recordVisitDetail(key, path, userAgent, extra);
+    // Сравнивать "просмотры" и "подтверждено" по типу браузера можно только с того
+    // момента, когда пинги вообще пошли (jsSince) — иначе просмотры, пришедшие до
+    // выкладки, выглядели бы как неподтверждённые.
+    if(data.traffic.jsSince) bumpFamily('uaViews', key, browserFamily(userAgent));
   }
   const burstSiblings = data.traffic.recent.filter(v => v.path === path && now - v.ts <= BURST_WINDOW_MS);
   const suspicious = burstSiblings.length + 1 >= BURST_MIN_COUNT;
@@ -607,21 +627,90 @@ function recordVisit(path, userAgent, extra = {}){
   persist();
 }
 
+// Пинг из браузера (POST /api/stats/pv, public/script/visit-ping.js): страницу
+// открыл настоящий браузер, и JavaScript на ней сработал. Это и есть главный
+// счётчик "живых" — он НЕ зависит от того, что браузер написал про себя в
+// User-Agent: простой скрипт, прикинувшийся Chrome, JS не выполнит. Ловит и
+// ошибки списка ботов в обе стороны (см. getBrowserCheck). Откуда пришли, что
+// открывали, с какого устройства и на каком языке — тоже считаем только по этим
+// заходам (раньше — по всем запросам страниц, включая скрытых ботов).
+// Возвращает true, если засчитано как живой посетитель.
+function recordPageConfirm(path, userAgent, extra = {}){
+  const now = Date.now();
+  const key = dayKey(now);
+  const t = data.traffic;
+  if(isBotUserAgent(userAgent)){
+    // Бот по имени, но JavaScript выполнил (так делают Googlebot и ему подобные).
+    // Не считаем человеком; запоминаем короткое имя — вдруг это ошибка списка, и
+    // под "ботом" скрывается настоящий браузер (видно в админке).
+    const name = String(userAgent || '(no user agent)').slice(0, 90);
+    if(!t.uaJsBot) t.uaJsBot = {};
+    const m = t.uaJsBot[key] || (t.uaJsBot[key] = {});
+    bumpCapped(m, name);
+    persist();
+    return false;
+  }
+  if(!t.byDayJs) t.byDayJs = {};
+  if(!t.jsSince) t.jsSince = now;
+  t.byDayJs[key] = (t.byDayJs[key] || 0) + 1;
+  bumpFamily('uaJs', key, browserFamily(userAgent));
+  recordVisitDetail(key, path, userAgent, extra);
+  delete t.detail; // прежний вариант (по всем запросам страниц, до пинга) — больше не используется
+  const cutoff = dayKey(now - TRAFFIC_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  for(const dayStr of Object.keys(t.byDayJs)){
+    if(dayStr < cutoff) delete t.byDayJs[dayStr];
+  }
+  const uaCutoff = dayKey(now - UA_STATS_DAYS * 24 * 60 * 60 * 1000);
+  for(const dayStr of Object.keys(t.uaJsBot || {})){
+    if(dayStr < uaCutoff) delete t.uaJsBot[dayStr];
+  }
+  persist();
+  return true;
+}
+
 function getTrafficSummary(){
   const days = [];
   for(let i = 6; i >= 0; i--){
     const key = dayKey(Date.now() - i * 24 * 60 * 60 * 1000);
-    days.push({ date: key, count: data.traffic.byDay[key] || 0, botCount: data.traffic.byDayBot[key] || 0 });
+    days.push({
+      date: key,
+      count: data.traffic.byDay[key] || 0,
+      botCount: data.traffic.byDayBot[key] || 0,
+      confirmed: (data.traffic.byDayJs && data.traffic.byDayJs[key]) || 0
+    });
   }
   const total = Object.values(data.traffic.byDay).reduce((sum, n) => sum + n, 0);
   const totalBot = Object.values(data.traffic.byDayBot).reduce((sum, n) => sum + n, 0);
+  const totalConfirmed = Object.values(data.traffic.byDayJs || {}).reduce((sum, n) => sum + n, 0);
   return {
     today: days[days.length - 1].count,
     todayBot: days[days.length - 1].botCount,
+    todayConfirmed: days[days.length - 1].confirmed,
+    confirmedSince: data.traffic.jsSince || null,
     last7Days: days,
     total,
     totalBot,
+    totalConfirmed,
     recent: data.traffic.recent.slice(0, 30)
+  };
+}
+
+// Что показывает вкладка "Browser check": сверка "просмотров по имени" с
+// "подтверждено браузером", по типам браузера, за 7 дней.
+function getBrowserCheck(){
+  const views = sumFamilyMaps('uaViews', 7);
+  const js = sumFamilyMaps('uaJs', 7);
+  const families = [...new Set([...Object.keys(views), ...Object.keys(js)])].map(name => ({
+    name, views: views[name] || 0, confirmed: js[name] || 0
+  }));
+  families.sort((a, b) => ((b.views - b.confirmed) - (a.views - a.confirmed)) || (b.views - a.views));
+  const sum = (o) => Object.values(o).reduce((s, n) => s + n, 0);
+  return {
+    since: data.traffic.jsSince || null,
+    views: sum(views),
+    confirmed: sum(js),
+    families: families.slice(0, 20),
+    botsRunningJs: topN(sumFamilyMaps('uaJsBot', 7), 10)
   };
 }
 
@@ -631,7 +720,7 @@ function topN(map, n){
 function sumDetail(days, field){
   const out = {};
   const from = dayKey(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
-  for(const [day, d] of Object.entries(data.traffic.detail || {})){
+  for(const [day, d] of Object.entries(data.traffic.detailJs || {})){
     if(day < from || !d[field]) continue;
     for(const [k, n] of Object.entries(d[field])) out[k] = (out[k] || 0) + n;
   }
@@ -1059,7 +1148,7 @@ module.exports = {
   listDatesByUser, countDatesByUser, createDateReminder, deleteDateReminder, listDueDateReminders, markDateReminderNotified, MAX_DATES_PER_USER,
   listGardenByUser, countGardenByUser, findGardenDuplicate, createGardenEntry, deleteGardenEntry, MAX_GARDEN_PER_USER,
   getSiteEnabled, setSiteEnabled,
-  recordVisit, getTrafficSummary,
+  recordVisit, recordPageConfirm, getTrafficSummary, getBrowserCheck,
   recordClientError, listClientErrors, clearClientErrors, deleteClientError,
   getCounts, listRecentUsers, listRecentCards, listRecentGroupCards,
   pageRecentUsers, pageRecentCards, pageRecentGroupCards, getBackgroundStats, getChoiceStats,

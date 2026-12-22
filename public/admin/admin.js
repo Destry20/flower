@@ -34,14 +34,51 @@ function renderTraffic(traffic, counts){
   $('statCardsSaved').textContent = counts.cardsSaved;
   $('statCardsGuest').textContent = counts.cardsGuestLinks;
   $('statBotToday').textContent = traffic.todayBot;
+  $('statConfirmedToday').textContent = traffic.confirmedSince ? traffic.todayConfirmed : '—';
 
-  const max = Math.max(1, ...traffic.last7Days.map(d => d.count));
+  const max = Math.max(1, ...traffic.last7Days.map(d => Math.max(d.count, d.confirmed)));
+  const h = (n) => Math.max(2, Math.round(n / max * 76));
   $('trafficBars').innerHTML = traffic.last7Days.map(d =>
-    `<div class="bar" style="height:${Math.max(2, Math.round(d.count / max * 76))}px"><span>${d.count}</span></div>`
+    `<div class="bar" style="height:${h(d.count)}px"><b class="conf" style="height:${d.confirmed ? h(d.confirmed) : 0}px"></b><span>${d.count}</span></div>`
   ).join('');
   $('trafficLabels').innerHTML = traffic.last7Days.map(d =>
-    `<div>${d.date.slice(5)}</div>`
+    `<div>${d.date.slice(5)}${traffic.confirmedSince ? `<small>✓ ${d.confirmed}</small>` : ''}</div>`
   ).join('');
+  $('confirmNote').textContent = traffic.confirmedSince
+    ? 'Confirmed counting started ' + new Date(traffic.confirmedSince).toLocaleString() + ' — earlier views (and the first day) have no ✓, so compare only full days after that. ✓ is a floor, not an exact figure: people with script/tracker blockers, or who leave before the page finishes loading, are not confirmed either. Bots are counted separately and excluded from "views". Days are UTC.'
+    : 'Confirmed counting starts with the first visit after the update. Bots are counted separately and excluded from "views". Days are UTC.';
+}
+
+// Сверка "просмотров по имени браузера" с "подтверждено браузером" по типам браузера:
+// тип, у которого подтверждено намного меньше, чем просмотров, — бот в маске браузера.
+function renderBrowserCheck(bc){
+  const el = $('browserCheck');
+  if(!bc.since){
+    el.innerHTML = '<div class="empty">No data yet — it starts with the first visit after the update.</div>';
+    return;
+  }
+  const total = bc.views ? Math.round(bc.confirmed / bc.views * 100) : 0;
+  const verdict = (f) => {
+    if(f.views < 8) return '<span class="updated-at">too few</span>';
+    const r = f.confirmed / f.views;
+    if(r < 0.25) return '<span class="verdict-bad">mostly robots</span>';
+    if(r < 0.5) return '<span class="verdict-warn">suspicious</span>';
+    return '<span class="verdict-ok">looks real</span>';
+  };
+  const rows = bc.families.map(f => `<tr>
+      <td>${escapeHtml(f.name)}</td>
+      <td class="num">${f.views}</td><td class="num">${f.confirmed}</td>
+      <td class="num">${f.views ? Math.min(100, Math.round(f.confirmed / f.views * 100)) + '%' : '—'}</td>
+      <td>${verdict(f)}</td></tr>`).join('');
+  const bots = bc.botsRunningJs.length
+    ? countRows(bc.botsRunningJs.map(([k, n]) => [k, n]), 0)
+    : '<div class="empty">None.</div>';
+  el.innerHTML = `
+    <p style="font-size:13.5px;line-height:1.55;margin:0 0 12px;">Since counting started: <b>${bc.views}</b> views by browser name, <b>${bc.confirmed}</b> confirmed by a real browser (${total}%). The gap is robots pretending to be browsers, plus people who left before the page finished loading or block scripts. A browser type with a tiny confirmed share is almost certainly a robot.</p>
+    <table class="bg-table"><thead><tr><th>Browser · system</th><th class="num">Views</th><th class="num">Confirmed</th><th class="num">%</th><th>Verdict</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">No data yet.</td></tr>'}</tbody></table>
+    <div class="group-title">Named as robots, but a real browser ran JavaScript</div>
+    ${bots}
+    <div class="updated-at" style="margin-top:8px;">Googlebot and similar are expected here. If you see an ordinary phone or browser, a person is being counted as a robot — tell me and I'll fix the list.</div>`;
 }
 
 function renderStatus(siteEnabled){
@@ -505,6 +542,7 @@ async function loadDashboard(){
   currentSiteEnabled = stats.siteEnabled;
   renderTraffic(stats.traffic, stats.counts);
   lastStats = stats;
+  renderBrowserCheck(stats.browserCheck);
   renderChoices(stats.choices);
   renderAudience(stats.audience);
   renderActions(stats.events);

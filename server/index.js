@@ -15,6 +15,7 @@ const adminRoutes = require('./routes/admin');
 const shareRoutes = require('./routes/share');
 const groupRoutes = require('./routes/group');
 const statsRoutes = require('./routes/stats');
+const { isTrackedPage } = require('./trackedPages');
 const datesRoutes = require('./routes/dates');
 const gardenRoutes = require('./routes/garden');
 const db = require('./db');
@@ -93,10 +94,20 @@ function assetVersion(url){
   }
 }
 function withAssetVersions(html){
-  return html.replace(
+  const out = html.replace(
     /(href|src)="(\/(?:style\/main\.css|blog\/blog\.js|script\/theme-boot\.js))"/g,
     (m, attr, url) => { const v = assetVersion(url); return v ? `${attr}="${url}?v=${v}"` : m; }
   );
+  return withVisitPing(out);
+}
+// Пинг "страницу открыл настоящий браузер" (public/script/visit-ping.js) ставим на
+// каждую страницу здесь, а не правкой каждого HTML: сюда проходят и index.html
+// (главная, открытки, лендинги), и все статьи блога, так что про новую статью
+// помнить не нужно.
+function withVisitPing(html){
+  if(html.includes('visit-ping.js') || !html.includes('</head>')) return html;
+  const v = assetVersion('/script/visit-ping.js');
+  return html.replace('</head>', `<script src="/script/visit-ping.js${v ? '?v=' + v : ''}" defer></script>\n</head>`);
 }
 
 app.disable('x-powered-by');
@@ -196,24 +207,10 @@ app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());
 app.use(attachUser);
 
-// Считаем "просмотр страницы" только для настоящих страниц сайта (/, /c/<id>
-// и /group/<id>) — раньше засчитывался вообще любой GET без расширения файла,
-// из-за чего боты, сканирующие /.env, /.git/config и подобное, засоряли
-// статистику и "Recent activity" в админке вперемешку с реальными визитами.
-const REAL_PAGE_RE = /^\/((c|group)\/[A-Za-z0-9]+|birthday-card|love-card|thank-you-card|virtual-bouquet|congrats-card|support-card|just-because-card|sympathy-card|group-card|blog\/?|blog\/en\/?)?$/;
-// Статьи блога берём из самой папки public/blog, а не из ручного списка в regex:
-// раньше новую статью приходилось дописывать сюда вручную, и две из них
-// (годовщина, выздоровление) так и остались вне статистики.
-const BLOG_ARTICLE_PATHS = new Set();
-for(const [dir, prefix] of [['blog', '/blog/'], ['blog/en', '/blog/en/']]){
-  let files = [];
-  try{ files = fs.readdirSync(path.join(PUBLIC_DIR, dir)); }catch(e){ /* папки нет — просто без статей */ }
-  for(const f of files){
-    if(f.endsWith('.html') && f !== 'index.html') BLOG_ARTICLE_PATHS.add(prefix + f.slice(0, -5));
-  }
-}
+// Считаем "просмотр страницы" только для настоящих страниц сайта (список — в
+// server/trackedPages.js, общий с пингом "подтверждено браузером").
 app.use((req, res, next) => {
-  if(req.method === 'GET' && (REAL_PAGE_RE.test(req.path) || BLOG_ARTICLE_PATHS.has(req.path))){
+  if(req.method === 'GET' && isTrackedPage(req.path)){
     db.recordVisit(req.path, req.get('user-agent'), {
       referer: req.get('referer'),
       host: req.get('host'),
@@ -486,6 +483,12 @@ app.get('*', (req, res, next) => {
 });
 
 app.use((err, req, res, next) => {
+  // Битое тело запроса (невалидный JSON, слишком большое) — ошибка клиента, а не
+  // сервера: боты шлют такой мусор постоянно, и раньше каждый раз это был 500 со
+  // стеком в логе.
+  if(err && (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')){
+    return res.status(err.type === 'entity.too.large' ? 413 : 400).json({ error: 'Bad request' });
+  }
   console.error(err);
   res.status(500).json({ error: tServer(req, 'serverError') });
 });
