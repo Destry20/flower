@@ -15,7 +15,15 @@
 //    браузер Meta (Facebook/Instagram/Messenger на Android — iabjs://, и его
 //    "Java object is gone", когда страница уже выгружена), расширения
 //    (chrome-extension:// и т.п.), Safari ("webkit-masked-url://" — так он
-//    прячет адрес скрипта не с нашего домена).
+//    прячет адрес скрипта не с нашего домена);
+//  · Firefox на iPhone (WebKit): он подкладывает в каждую страницу свои
+//    скрипты вокруг window.__firefox__ (режим чтения и т.п.), и когда они
+//    запускаются раньше своей же библиотеки — "Can't find variable:
+//    __firefox__" / "undefined is not an object (evaluating
+//    'window.__firefox__.reader')". Хитрость: такой скрипт выполняется
+//    "в самой странице", поэтому в стеке стоит АДРЕС НАШЕЙ страницы со строкой
+//    1 ("global code@https://vivorose.com/c/…:1:19"), и проверка "кадр с нашего
+//    origin" ниже приняла бы его за свой — поэтому такие записи отсеиваем до неё.
 //
 // Защита от обратной ошибки — спрятать настоящую: если в стеке есть кадр с
 // адреса нашего же сайта (origin страницы, с которой пришёл отчёт), запись
@@ -34,6 +42,14 @@ const FOREIGN_SIGNATURES = [
   'webkit-masked-url://'
 ];
 
+// Имена глобальных переменных, которые в страницу кладёт сам браузер
+// посетителя. Нашему коду они неизвестны (в репозитории их нет), так что
+// упоминание в тексте ошибки — признак чужого скрипта, даже если в стеке
+// адрес нашей страницы. Список пополняем только реальными записями из админки.
+const BROWSER_INJECTED_GLOBALS = [
+  '__firefox__' // Firefox для iOS
+];
+
 function originOf(url){
   try{ return new URL(String(url || '')).origin; }catch(e){ return ''; }
 }
@@ -41,6 +57,10 @@ function originOf(url){
 function isNoiseClientError({ message, stack, url } = {}){
   const msg = String(message || '').trim();
   const text = msg + '\n' + String(stack || '');
+
+  // Скрипты, подложенные самим браузером, — раньше проверки на свой origin
+  // (см. комментарий про Firefox для iOS в начале файла).
+  if(BROWSER_INJECTED_GLOBALS.some(name => text.includes(name))) return true;
 
   // Сначала "это наш код?" — кадр с нашего origin перевешивает любые чужие признаки.
   const origin = originOf(url);

@@ -31,6 +31,22 @@ test('browser-extension and Safari-masked scripts are noise', () => {
   }
 });
 
+test('Firefox for iOS injected __firefox__ scripts are noise, even though the stack shows our own page URL', () => {
+  // Дословно из админки (декабрь 2026): скрипт выполняется "в странице", поэтому
+  // кадр выглядит как наш адрес со строкой 1.
+  const url = 'https://vivorose.com/c/Xm44xxD#login';
+  assert.equal(isNoiseClientError({
+    message: "ReferenceError: Can't find variable: __firefox__",
+    stack: 'global code@https://vivorose.com/c/Xm44xxD:1:12',
+    url
+  }), true);
+  assert.equal(isNoiseClientError({
+    message: "TypeError: undefined is not an object (evaluating 'window.__firefox__.reader')",
+    stack: 'global code@https://vivorose.com/c/Xm44xxD:1:19',
+    url
+  }), true);
+});
+
 test('a real error in our own code is NOT noise', () => {
   const stack = "TypeError: Cannot read properties of null (reading 'classList')\n    at renderViewer (https://vivorose.com/script/main.js:1234:5)";
   assert.equal(isNoiseClientError({ message: "TypeError: Cannot read properties of null (reading 'classList')", stack, url: OWN_URL }), false);
